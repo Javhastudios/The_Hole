@@ -1,0 +1,21 @@
+THE HOLE para Windows (64 bits)
+===================================
+
+Contenido
+---------
+  The Hole.vst3   El plugin VST3 (Ableton Live, Reaper, Cubase...).
+  The Hole.exe    La aplicación independiente.
+
+Instalar el plugin
+------------------
+Copia la carpeta "The Hole.vst3" entera en:
+    C:\Program Files\Common Files\VST3\
+y vuelve a escanear plugins en tu programa de música.
+En Ableton Live: Ajustes > Plug-ins > "Usar carpeta de sistema VST3: Sí" y "Volver a escanear".
+Es un EFECTO de audio: Javhastudios > The Hole. En una pista de retorno, pon Mezcla al 100 %.
+
+La aplicación
+-------------
+Abre The Hole.exe.
+Windows puede mostrar "Windows protegió su PC" porque no está firmada:
+pulsa "Más información" > "Ejecutar de todas formas".

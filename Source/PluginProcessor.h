@@ -1,0 +1,58 @@
+#pragma once
+#include "SysEx.h"
+#include "dsp/FactoryHalls.h"
+#include "dsp/Reverb.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+
+class HoleProcessor : public juce::AudioProcessor
+{
+public:
+    HoleProcessor();
+
+    void prepareToPlay (double, int) override;
+    void releaseResources() override {}
+    void reset() override;
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "The Hole"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override;
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // Presets: los de fabrica y los que vengan de un SysEx de la R7
+    struct Preset { juce::String name; hole::HallParams p; bool usable = true, otherEffects = false; };
+    std::vector<Preset> factory, imported;
+    juce::String importedFrom, presetName;
+    bool loadSysex (const juce::File&, juce::String& message);
+    void applyPreset (const Preset&);
+    hole::HallParams current() const;
+
+    static juce::String tapId (int tap, int side, bool level) { return "t" + juce::String (tap) + (side ? "r" : "l") + (level ? "n" : "t"); }
+    juce::AudioProcessorValueTreeState apvts;
+    std::atomic<float> meter[2] { 0, 0 };
+
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    void setParam (const juce::String& id, float v);
+    float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
+
+    hole::Reverb reverb;
+    std::array<std::atomic<float>*, 64> all {};
+    std::array<float, 64> last {};
+    std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
+    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *eqOn, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD, *mix, *gain;
+    juce::SmoothedValue<float> wetS, dryS;
+    juce::AudioBuffer<float> tmp;
+    size_t numAll = 0;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HoleProcessor)
+};

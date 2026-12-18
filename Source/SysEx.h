@@ -1,0 +1,107 @@
+#pragma once
+// Lee un volcado completo de la Sony DPS-R7 (comando 19h) o volcados sueltos (1Ch-1Eh). Formato: suplemento 1 del manual de servicio.
+#include "dsp/Hall.h"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace sysex
+{
+struct Patch { std::string name; int algorithm = 0; bool hall = false; bool otherEffects = false; hole::HallParams p; };
+
+inline std::vector<uint8_t> unpack (const uint8_t* d, size_t n)
+{
+    std::vector<uint8_t> o; o.reserve (n); uint32_t acc = 0; int bits = 0;
+    for (size_t i = 0; i < n; ++i) { acc = (acc << 7) | (d[i] & 127u); bits += 7; if (bits >= 8) { bits -= 8; o.push_back ((uint8_t) (acc >> bits)); acc &= (1u << bits) - 1; } }
+    return o;
+}
+
+inline std::string cleanName (const uint8_t* d, int n)
+{
+    static const char* from = "\xb9\xba\xbc\xbe\xe4\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef";
+    static const char* to = "DEGISacdnorsuyz";
+    std::string s;
+    for (int i = 0; i < n; ++i)
+    {
+        char c = (char) d[i];
+        if (d[i] < 32 || d[i] > 126) { c = ' '; for (int k = 0; from[k]; ++k) if ((char) d[i] == from[k]) c = to[k]; }
+        if (c == ' ' && (s.empty() || s.back() == ' ')) continue;
+        s += c;
+    }
+    while (! s.empty() && s.back() == ' ') s.pop_back();
+    return s.empty() ? "(sin nombre)" : s;
+}
+
+inline float hz (int i) { return (float) (1000.0 * std::pow (2.0, (i - 40) / 6.0)); }
+inline float seconds (int i) { return i <= 100 ? i * 0.1f : (float) (i - 90); }
+
+// Un preset: ALG 4, LCL.MIDI 12, INPUT 16, PRE-EF 0-22, OUTPUT 16, POST-EF 0-22, reverb, fecha 2, nombre 47, suma 1
+inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
+{
+    constexpr size_t tail = 50, hallSize = 0x4A, eqSize = 16;
+    if (n < 98 || d[1] > 13 || d[2] > 6 || d[3] > 7) return false;
+    out.algorithm = d[1]; out.name = cleanName (d + n - tail + 2, 46);
+    out.hall = d[1] == 1 && n >= 48 + hallSize + tail;
+    if (! out.hall) return true;
+    const uint8_t* r = d + n - tail - hallSize;
+    auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
+    auto level = [&] (int at) { const int v = word (r + at); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); };
+    hole::HallParams p;
+    for (int s = 0; s < 2; ++s)
+    {
+        p.reverbLevel[s] = level (4 + 2 * s);
+        // orden de la maquina: pre 1, pre 2, cross pre, er 1, er 2, 2nd er, cross er. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
+        static constexpr hole::Tap order[7] { hole::pre1, hole::pre2, hole::crossPre, hole::er1, hole::er2, hole::er2nd, hole::crossEr };
+        for (int k = 0; k < 7; ++k)
+            p.tap[order[k]][s] = { std::clamp (word (r + 0x0A + 8 * k + 2 * s), 1, 32767), level (0x0E + 8 * k + 2 * s) };
+    }
+    p.time = std::clamp (seconds (word (r + 8)), 0.3f, 99.0f);
+    p.presence = std::clamp (word (r + 0x42) / 256.0f, 0.004f, 1.0f);
+    p.rotateHigh = std::clamp (word (r + 0x44) / 256.0f, 0.004f, 1.0f);
+    p.rotateBassHz = std::clamp (hz (r[0x46]), 25.0f, 6300.0f);
+    p.rotateBassDb = std::clamp ((r[0x47] - 120) / 10.0f, -12.0f, 6.0f);
+    p.spread = std::clamp ((r[0x48] - 10) * 0.1f, 0.5f, 1.5f); p.size = std::clamp ((r[0x49] - 10) * 0.1f, 0.5f, 1.5f);   // 15-25 = 0,5-1,5
+    if (d[3] == 1)
+    {
+        const uint8_t* e = r - eqSize;
+        static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
+        p.eq = { e[0] != 0, hz (e[2]), (e[4] - 120) / 10.0f, hz (e[10]), (e[12] - 120) / 10.0f, q[e[14] & 7], hz (e[6]), (e[8] - 120) / 10.0f };
+    }
+    out.otherEffects = d[2] != 0 || d[3] > 1;
+    out.p = p;
+    return true;
+}
+
+inline std::vector<Patch> read (const uint8_t* d, size_t n)
+{
+    std::vector<Patch> v;
+    for (size_t i = 0; i + 6 < n;)
+    {
+        if (d[i] != 0xF0) { ++i; continue; }
+        size_t e = i + 1; while (e < n && d[e] < 0x80) ++e;
+        if (d[i + 1] == 0x4C && d[i + 3] == 0x12 && e - i > 8)
+        {
+            const int cmd = d[i + 4];
+            if (cmd == 0x19)
+            {
+                const auto u = unpack (d + i + 5, e - i - 5);
+                auto w = [&] (size_t a) { return a + 1 < u.size() ? (size_t) ((u[a] << 8) | u[a + 1]) : 0; };
+                std::vector<size_t> st; for (int k = 1; k <= 256; ++k) if (w ((size_t) k * 2)) st.push_back (w ((size_t) k * 2) * 2 + 2);
+                auto sorted = st; sorted.push_back (w (0) * 2 + 2); std::sort (sorted.begin(), sorted.end());
+                for (auto a : st)
+                {
+                    const auto b = *std::upper_bound (sorted.begin(), sorted.end() - 1, a);
+                    Patch p; if (b > a && b <= u.size() && parsePatch (&u[a], b - a, p)) v.push_back (p);
+                }
+            }
+            else if (cmd >= 0x1C && cmd <= 0x1E)
+            {
+                const auto u = unpack (d + i + 6, e - i - 6);
+                Patch p; if (parsePatch (u.data(), u.size(), p)) v.push_back (p);
+            }
+        }
+        i = e;
+    }
+    return v;
+}
+}

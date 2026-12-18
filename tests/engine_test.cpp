@@ -1,0 +1,87 @@
+// Pruebas del motor sin JUCE
+#include "SysEx.h"
+#include "dsp/FactoryHalls.h"
+#include "dsp/Reverb.h"
+#include <cstdio>
+using namespace hole;
+static int bad = 0;
+static void check (bool ok, const char* t, double v = 0) { std::printf ("%s  %s (%.4f)\n", ok ? "bien" : "MAL ", t, v); if (! ok) ++bad; }
+using V = std::vector<float>;
+
+static void ir (Reverb& r, double fs, bool right, double sec, V& l, V& d, int block = 512)
+{
+    const int n = (int) (fs * sec); V a ((size_t) n), b ((size_t) n); (right ? b : a)[0] = 1; l.assign ((size_t) n, 0); d = l; r.reset();
+    for (int i = 0; i < n; i += block) r.process (&a[(size_t) i], &b[(size_t) i], &l[(size_t) i], &d[(size_t) i], std::min (block, n - i));
+}
+static double energy (const V& v, double fs, double a, double b) { double s = 0; for (size_t i = (size_t) (a * fs); i < std::min (v.size(), (size_t) (b * fs)); ++i) s += (double) v[i] * v[i]; return s; }
+
+int main()
+{
+    for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+    {
+        Reverb r; r.prepare (fs); auto p = factoryHalls()[0].p; p.eq.on = false; r.hall.setNow (p);
+        V l, d; ir (r, fs, false, 1.0, l, d);
+        // Early Ref. 2 de Brilliant Hall: 2583 palabras + 2,807 ms
+        const double t = (2583 / 40.0 + 2.807) / 1000; size_t pk = (size_t) ((t - 0.0012) * fs);
+        for (size_t i = pk; i < (size_t) ((t + 0.0012) * fs); ++i) if (std::abs (l[i]) > std::abs (l[pk])) pk = i;
+        check (std::abs (pk / fs - t) * fs < 1.0, "eco fuerte en su sitio", (pk / fs) * 1000);
+        check (energy (d, fs, 0, 0.28) < 1e-6 * energy (l, fs, 0, 0.28), "nada cruza de lado antes de 280 ms", energy (d, fs, 0, 0.28));
+        check (energy (d, fs, 0.28, 1) > 1e-3 * energy (l, fs, 0.28, 1), "despues si cruza", energy (d, fs, 0.28, 1));
+        V l2, d2; ir (r, fs, false, 1.0, l2, d2, 37); double e = 0; for (size_t i = 0; i < l.size(); ++i) e = std::max (e, (double) std::abs (l[i] - l2[i]));
+        check (e < 1e-7, "igual con cualquier tamano de bloque", e);
+    }
+    // por debajo de 1 s manda la propia Spread, que se apaga en unos 0,8 s
+    for (float T : { 1.0f, 3.0f, 10.0f })
+    {
+        Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.time = T; p.rotateBassDb = 0; p.rotateHigh = 1; p.presence = 1; r.hall.setNow (p);
+        V l, d; const double a = 0.35, b = a + std::min (4.0, 0.4 * T + 0.3); ir (r, 48000, false, b + 0.5, l, d);
+        const double m = -60 * (b - a) / (10 * std::log10 (energy (l, 48000, b, b + 0.4) / energy (l, 48000, a, a + 0.4)));
+        check (std::abs (m / T - 1) < 0.15, "duracion como el mando", m);
+    }
+    {   // extremos: nunca se descontrola ni da NaN
+        Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.time = 99; p.rotateBassDb = 6; p.size = 1.5f; p.spread = 1.5f;
+        for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) p.tap[t][s] = { 32767, 1 };
+        r.hall.setNow (p); V a (480), l (480), d (480); unsigned s = 1; double first = 0, last = 0;
+        for (int k = 0; k < 12000; ++k)
+        {
+            for (auto& v : a) { s = s * 1664525u + 1013904223u; v = k < 100 ? (float) ((int) s / 2147483648.0 * 0.1) : 0; }
+            if (k % 40 == 0 && k < 2000) { p.size = k % 80 ? 0.5f : 1.5f; p.spread = k % 120 ? 1.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
+            r.process (a.data(), a.data(), l.data(), d.data(), 480); double m = 0; for (float v : l) { if (! std::isfinite (v)) m = 1e9; m = std::max (m, (double) std::abs (v)); }
+            if (k > 3000 && k < 3600) first = std::max (first, m);
+            if (k > 11400) last = std::max (last, m);
+        }
+        check (last <= first * 1.01 && last < 20, "extremos estables durante 2 minutos", last / first);
+    }
+    {   // cambiar ajustes con un tono: sin chasquidos
+        Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; r.hall.setNow (p); V a (48), l (48), d (48); double ph = 0, worst = 0, base = 0; float z = 0, z2 = 0;
+        for (int k = 0; k < 6000; ++k)
+        {
+            for (auto& v : a) { v = (float) (0.3 * std::sin (ph)); ph += 2 * 3.14159265 * 200 / 48000; }
+            if (k > 3000 && k % 100 == 0) { p.tap[pre1][0].words = 999 + (k % 700) * 5; p.size = 0.8f + 0.1f * (k / 100 % 5); p.time = 1 + (k / 100 % 4); r.hall.set (p); }
+            r.process (a.data(), a.data(), l.data(), d.data(), 48);
+            for (float v : l) { const double c = std::abs (v - 2 * z + z2); (k > 3000 ? worst : base) = std::max (k > 3000 ? worst : base, c); z2 = z; z = v; }
+        }
+        check (worst < base * 6, "sin chasquidos al mover tiempos y Size", worst / base);
+    }
+    {   // SysEx: volcado suelto de Brilliant Hall montado con los datos del manual de servicio
+        std::vector<uint8_t> d { 0, 1, 0, 1 }; auto W = [&] (int v) { d.push_back ((uint8_t) (v >> 8)); d.push_back ((uint8_t) v); }; auto W2 = [&] (int v) { W (v); W (v); };
+        for (int i = 0; i < 12; ++i) d.push_back (125);
+        for (int k = 0; k < 2; ++k) { W2 (1024); W2 (0); W2 (0); W2 (1024); }
+        for (int v : { 1, 0, 34, 34, 147, 147, 52, 52, 143, 143, 40, 40, 120, 120, 2, 2 }) d.push_back ((uint8_t) v);
+        W2 (0); W2 (1024); W (20); for (int v : { 2994, 512, 1, 0, 1, 0, 1847, 256, 2583, 512, 1349, 768, 1, 0 }) W2 (v);
+        W (256); W (160); for (int v : { 36, 126, 20, 20 }) d.push_back ((uint8_t) v); W (0);
+        std::string n = "    Brilliant hall"; n.resize (46, ' '); for (char c : n) d.push_back ((uint8_t) c); d.push_back (0); d.push_back (0);
+        std::vector<uint8_t> x { 0xF0, 0x4C, 0, 0x12, 0x1E, 0 }; uint32_t acc = 0; int bits = 0;
+        for (auto c : d) { acc = (acc << 8) | c; bits += 8; while (bits >= 7) { bits -= 7; x.push_back ((acc >> bits) & 127); } acc &= (1u << bits) - 1; }
+        if (bits) x.push_back ((acc << (7 - bits)) & 127);
+        x.push_back (0xF7);
+        const auto r = sysex::read (x.data(), x.size()); const auto f = factoryHalls()[0].p;
+        check (r.size() == 1 && r[0].hall && r[0].name == "Brilliant hall", "SysEx: nombre y tipo", (double) r.size());
+        if (! r.empty()) { const auto& q = r[0].p; bool ok = q.time == f.time && std::abs (q.rotateHigh - f.rotateHigh) < 1e-4 && std::abs (q.rotateBassDb - 0.6f) < 1e-4 && q.size == 1 && q.spread == 1 && q.eq.on && std::abs (q.eq.bassDb - 2.7f) < 1e-4 && std::abs (q.eq.trebleDb - 2.3f) < 1e-4;
+            for (int t : { pre1, er1, er2, er2nd }) ok = ok && q.tap[t][0].words == f.tap[t][0].words && q.tap[t][1].level == f.tap[t][1].level;
+            check (ok, "SysEx: valores del manual", q.tap[pre1][0].words); }
+        std::vector<uint8_t> junk (5000); unsigned s = 7; for (int k = 0; k < 400; ++k) { for (auto& c : junk) { s = s * 1664525u + 1013904223u; c = (uint8_t) (s >> 24 & 127); } junk[0] = 0xF0; junk[1] = 0x4C; junk[3] = 0x12; junk[4] = k & 1 ? 0x19 : 0x1D; sysex::read (junk.data(), junk.size() - (size_t) k); }
+        check (true, "SysEx: archivos rotos no lo tumban");
+    }
+    std::printf (bad ? "\n%d FALLOS\n" : "\nTodo bien\n", bad); return bad ? 1 : 0;
+}
