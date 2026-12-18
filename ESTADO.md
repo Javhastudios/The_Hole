@@ -60,7 +60,10 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. **Gate** (hay toma del 4). 2. Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono.
+1. **Gate** (hay toma del 4). **En esa misma versión, dos botones de mute: "Reflexiones" y "Cola"** (decidido por el usuario el 19/12/2026).
+   No tocan los niveles. Propuesto por Claude: corte con un fundido muy corto.
+   Tomas pedidas al usuario: 47, 59, 86 (Plate), 67, 68 (Gate); opcionales 41, 42 (Room), 6, 7 (dobles mono), 76 (Delay 1), 82 (Delay 2).
+   2. Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono.
 3. Efectos de antes y después. 4. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 
