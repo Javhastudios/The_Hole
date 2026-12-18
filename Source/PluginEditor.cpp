@@ -27,8 +27,8 @@ void EchoMap::paint (Graphics& g)
     }
     g.setColour (theme::line); g.drawHorizontalLine ((int) mid, a.getX(), a.getRight());
     // primeros ecos de la cola, en tenue
-    const auto O = hole::Hall::firstEchoes (p.size);
-    float w[6]; hole::Hall::tapWeights (p.time, w);
+    const auto O = hole::Hall::firstEchoes (p.algorithm, p.size);
+    float w[6]; hole::Hall::tapWeights (p.algorithm, p.time, w);
     for (int s = 0; s < 2; ++s)
     {
         const Colour c = s ? cR : cL; const float dir = s ? 1.0f : -1.0f;
@@ -89,7 +89,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     for (auto& k : { std::pair<const char*, const char*> { "time", "Reverb Time" }, { "size", "Size" }, { "spread", "Spread" }, { "scale", "Time Scale" }, { "high", "Rotate High" }, { "basshz", "Rotate Bass Freq" }, { "bassdb", "Rotate Bass Level" }, { "presence", "Presence" } })
         panel.addAndMakeVisible (main.add (new Knob (proc, k.first, k.second)));
     for (auto& k : { std::pair<const char*, const char*> { "eqbh", "Bass Freq" }, { "eqbd", "Bass Level" }, { "eqmh", "PEQ Freq" }, { "eqmd", "PEQ Level" }, { "eqmq", "PEQ Q" }, { "eqth", "Treble Freq" }, { "eqtd", "Treble Level" } })
-        panel.addAndMakeVisible (eq.add (new Knob (proc, k.first, k.second)));
+    { panel.addAndMakeVisible (eq.add (new Knob (proc, k.first, k.second))); panel.addChildComponent (pre.add (new Knob (proc, "pre" + String (k.first).substring (2), k.second))); }
     panel.addAndMakeVisible (out.add (new Knob (proc, "mix", "Mezcla"))); panel.addAndMakeVisible (out.add (new Knob (proc, "gain", "Salida")));
 
     // orden: fila, lado, tiempo/nivel
@@ -105,7 +105,12 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     pair (0, 1); for (int t = 0; t < hole::numTaps; ++t) for (int k = 0; k < 2; ++k) pair (2 + t * 4 + k, 2 + t * 4 + 2 + k);
     link.setOn ((bool) proc.apvts.state.getProperty ("link", true));
     link.onClick = [this] { link.setOn (! link.isOn()); proc.apvts.state.setProperty ("link", link.isOn(), nullptr); };
-    eqBtn.onClick = [this] { auto* q = proc.apvts.getParameter ("eq"); q->beginChangeGesture(); q->setValueNotifyingHost (q->getValue() > 0.5f ? 0.0f : 1.0f); q->endChangeGesture(); };
+eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
+    for (auto* b : { &hallBtn, &roomBtn, &preTab, &postTab }) panel.addAndMakeVisible (b);
+    auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
+    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); };
+    auto tab = [this] (bool p) { showPre = p; for (auto* k : eq) k->setVisible (! p); for (auto* k : pre) k->setVisible (p); };
+    preTab.onClick = [tab] { tab (true); }; postTab.onClick = [tab] { tab (false); };
     sysexBtn.onClick = [this] { openSysex(); };
     presets.onChange = [this]
     {
@@ -128,14 +133,17 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         else for (int k = 0; k < 2; ++k) nums[2 + (r0 - 1) * 4 + s * 2 + k]->setBounds (x + k * 88, yy, k ? 80 : 84, rowH - 2);
     }
     for (int i = 0; i < main.size(); ++i) main[i]->setBounds (640 + (i % 4) * 126, 290 + (i / 4) * 138, 122, 126);
-    eqBtn.setBounds (24, 586, 56, 28);
-    for (int i = 0; i < eq.size(); ++i) eq[i]->setBounds (92 + i * 112, 590, 108, 116);
+    hallBtn.setBounds (172, 18, 66, 30); roomBtn.setBounds (242, 18, 66, 30);
+    eqBtn.setBounds (24, 590, 80, 30); preTab.setBounds (24, 630, 80, 28); postTab.setBounds (24, 664, 80, 28);
+    for (int i = 0; i < eq.size(); ++i) for (auto* k : { eq[i], pre[i] }) k->setBounds (112 + i * 109, 590, 106, 116);
     for (int i = 0; i < 2; ++i) out[i]->setBounds (904 + i * 120, 590, 116, 116);
 
     setResizable (true, true); setResizeLimits (W * 6 / 10, H * 6 / 10, W * 2, H * 2); getConstrainer()->setFixedAspectRatio ((double) W / H);
     setSize (W, H); startTimerHz (30);
 }
 HoleEditor::~HoleEditor() { setLookAndFeel (nullptr); }
+
+void HoleEditor::flip (const String& id) { auto* q = proc.apvts.getParameter (id); q->beginChangeGesture(); q->setValueNotifyingHost (q->getValue() > 0.5f ? 0.0f : 1.0f); q->endChangeGesture(); }
 
 void HoleEditor::fillPresets()
 {
@@ -169,8 +177,12 @@ void HoleEditor::openSysex()
 void HoleEditor::timerCallback()
 {
     map.repaint();
-    const bool on = proc.apvts.getRawParameterValue ("eq")->load() > 0.5f; eqBtn.setOn (on);
-    for (auto* k : eq) k->setAlpha (on ? 1.0f : 0.4f);
+    auto raw = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load() > 0.5f; };
+    const bool eOn = raw ("eq"), pOn = raw ("pre"), room = raw ("algo");
+    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (! room); roomBtn.setOn (room); preTab.setOn (showPre); postTab.setOn (! showPre);
+    preTab.dot = postTab.dot = true; preTab.dotOn = pOn; postTab.dotOn = eOn;
+    for (auto* k : eq) k->setAlpha (eOn ? 1.0f : 0.4f);
+    for (auto* k : pre) k->setAlpha (pOn ? 1.0f : 0.4f);
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) nums[2 + t * 4 + s * 2]->setAlpha (nums[3 + t * 4 + s * 2]->getValue() != 0 ? 1.0f : 0.45f);   // sin nivel, el tiempo no cuenta
     if (proc.presetName != shown) { shown = proc.presetName; presets.setText (shown, dontSendNotification); }
     if (noteTicks > 0 && --noteTicks == 0) note.setText ({}, dontSendNotification);
@@ -181,7 +193,6 @@ void HoleEditor::paintPanel (Graphics& g)
 {
     g.fillAll (theme::bg);
     g.setColour (theme::inkStrong); g.setFont (theme::title (34.0f)); g.drawText ("The Hole", 20, 10, 170, 44, Justification::centredLeft);
-    g.setColour (theme::mute); g.setFont (theme::font (13.0f)); g.drawText ("Hall", 172, 22, 120, 24, Justification::centredLeft);
     auto card = [&] (int x, int y, int w, int h) { g.setColour (theme::panel); g.fillRoundedRectangle ((float) x, (float) y, (float) w, (float) h, 8); };
     card (12, 250, 606, 322); card (626, 250, W - 638, 322); card (12, 580, 876, 132); card (896, 580, W - 908, 132);
     g.setFont (theme::font (14.0f, true)); g.setColour (theme::ink);

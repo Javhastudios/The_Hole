@@ -44,6 +44,12 @@ int main()
         V l, d; ir (r, 48000, false, 3.2, l, d); const double m = -60 * 1.6 / (10 * std::log10 (energy (l, 48000, 2.2, 3.1) / energy (l, 48000, 0.6, 1.5)));
         check (std::abs (m / want - 1) < 0.08, "duracion segun Size", m);
     }
+    {   // Room: primer eco de la cola en su sitio (linea LA, 313 palabras) y cruce real de Cross Early Ref.
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algRoom; p.time = 0.8f; p.rotateHigh = 1; for (int s = 0; s < 2; ++s) { p.tap[pre1][s] = { 400, 1 }; p.tap[crossEr][s] = { 200 + 200 * s, 1 }; }
+        r.hall.setNow (p); V l, d; ir (r, 48000, false, 1, l, d);
+        auto first = [] (const V& v) { float m = 0; for (float x : v) m = std::max (m, std::abs (x)); for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i]) > 0.35f * m) return (double) i / 48; return -1.0; };
+        check (std::abs (first (l) - (713 / 40.0 + 2.807)) < 0.06, "Room: cola en su sitio", first (l)); check (std::abs (first (d) - (400 / 40.0 + 2.807)) < 0.06, "Room: el cruce directo sale por el otro lado", first (d));
+    }
     {   // extremos: nunca se descontrola ni da NaN
         Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.time = 99; p.rotateBassDb = 6; p.size = 1.5f; p.spread = 1.5f;
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) p.tap[t][s] = { 32767, 1 };
@@ -51,7 +57,7 @@ int main()
         for (int k = 0; k < 12000; ++k)
         {
             for (auto& v : a) { s = s * 1664525u + 1013904223u; v = k < 100 ? (float) ((int) s / 2147483648.0 * 0.1) : 0; }
-            if (k % 40 == 0 && k < 2000) { p.size = k % 80 ? 0.5f : 1.5f; p.spread = k % 120 ? 1.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
+            if (k % 40 == 0 && k < 2000) { p.algorithm = k % 200 ? algHall : algRoom; p.size = k % 80 ? 0.5f : 1.5f; p.spread = k % 120 ? 2.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
             r.process (a.data(), a.data(), l.data(), d.data(), 480); double m = 0; for (float v : l) { if (! std::isfinite (v)) m = 1e9; m = std::max (m, (double) std::abs (v)); }
             if (k > 3000 && k < 3600) first = std::max (first, m);
             if (k > 11400) last = std::max (last, m);
@@ -82,7 +88,7 @@ int main()
         if (bits) x.push_back ((acc << (7 - bits)) & 127);
         x.push_back (0xF7);
         const auto r = sysex::read (x.data(), x.size()); const auto f = factoryHalls()[0].p;
-        check (r.size() == 1 && r[0].hall && r[0].name == "Brilliant hall", "SysEx: nombre y tipo", (double) r.size());
+        check (r.size() == 1 && r[0].ready && r[0].name == "Brilliant hall", "SysEx: nombre y tipo", (double) r.size());
         if (! r.empty()) { const auto& q = r[0].p; bool ok = q.time == f.time && std::abs (q.rotateHigh - f.rotateHigh) < 1e-4 && std::abs (q.rotateBassDb - 0.6f) < 1e-4 && q.size == 1 && q.spread == 1 && q.eq.on && std::abs (q.eq.bassDb - 2.7f) < 1e-4 && std::abs (q.eq.trebleDb - 2.3f) < 1e-4;
             for (int t : { pre1, er1, er2, er2nd }) ok = ok && q.tap[t][0].words == f.tap[t][0].words && q.tap[t][1].level == f.tap[t][1].level;
             check (ok, "SysEx: valores del manual", q.tap[pre1][0].words); }

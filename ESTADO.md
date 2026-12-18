@@ -6,6 +6,14 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.3.0 (18/12/2026, noche): Room y ecualizador de antes
+- **Room** usa la misma arquitectura que Hall (cuatro líneas con seis salidas, cadena de difusores) con tiempos más cortos. Sacado de dos tomas del usuario
+  con valores conocidos: Studio ambience for drum (2) y Nemo's submarine (45). Error: 45, unos −27 dB; 2, entre −23 y −25. Tono plano (±0,5 dB).
+- **Tablas medidas de Room:** Size 0,7 y 1,0; Spread 0,5 y 1,0. Lo demás se calcula; **Spread por encima de 1,0 y Size 0,5 o más de 1,0 son los menos seguros**.
+- **Peso de las seis salidas:** depende solo de cuánto vuelve en cada vuelta, con la misma tabla para Hall y Room (cinco puntos medidos). Recital mejora a −34 dB.
+- **Ecualizador antes de la reverb** (Pre EQ). Lee el "stereo EQ" y el ecualizador del "exciter + EQ"; el exciter en sí no está hecho, y se avisa si un preset lo usa.
+- Con los 100 de fábrica suenan 42: 28 Hall y 14 Room.
+
 ## Versión 0.2.0 (18/12/2026, noche): valores exactos de la máquina
 El usuario aportó el contenido de la memoria interna de su R7 (versión 1.20), donde están los 100 presets de fábrica con sus números. Solo se han leído
 los datos de los presets; el programa de Sony no se ha analizado ni copiado. **Ni ese archivo ni los presets de Sony se suben a este repositorio** (es público).
@@ -43,9 +51,9 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. Tomas "limpias" pedidas al usuario, una de Plate, otra de Room y otra de Gate (caja sola: Predelay 1 al mínimo y al 100 %, demás ecos a 0,
+1. Siguiente: **Plate** (22 presets). Hay toma de Gold-foil plate (3) con sus valores. Opcionales: tomas "limpias" de Plate y Gate (caja sola: Predelay 1 al mínimo y al 100 %, demás ecos a 0,
    Rotate High y Presence a 1, graves a 0 dB, Size y Spread a 1, Reverb Time 2 s, sin efectos).
-2. Room (¿Recital Hall?), Plate, Gate, Early Reflection, Delay 1 y 2. Hay tomas de varios.
+2. Gate (toma del 4), Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono.
 3. Efectos de antes y después. 4. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 

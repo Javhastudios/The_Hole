@@ -33,14 +33,14 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     add ("mix", "Mezcla", lin (0, 100, 1), 100, [] (float v) { return String (roundToInt (v)) + " %"; });
     add ("gain", "Salida", lin (-24, 24, 0.1f), 0, db);
     for (int s = 0; s < 2; ++s) add (s ? "revr" : "revl", String ("Reverb Level ") + (s ? "R" : "L"), lin (-100, 100, 0.1f), 100, pct);
-    add ("time", "Reverb Time", logR (0.3f, 99, 0.01f), init.time, [] (float v) { return comma (v, v < 10 ? 2 : 1) + " s"; });
+    add ("time", "Reverb Time", logR (0.12f, 99, 0.01f), init.time, [] (float v) { return comma (v, v < 10 ? 2 : 1) + " s"; });
     add ("scale", "Time Scale", lin (10, 200, 1), 100, [] (float v) { return String (roundToInt (v)) + " %"; });
     auto k3 = [] (float v) { return comma (v, 3); }; auto k2 = [] (float v) { return comma (v, 2); };
     add ("presence", "Presence", lin (0.004f, 1, 0.001f), init.presence, k3);
     add ("high", "Rotate High", lin (0.004f, 1, 0.001f), init.rotateHigh, k3);
     add ("basshz", "Rotate Bass Freq", logR (25, 6300, 1), init.rotateBassHz, hzT, hzF);
     add ("bassdb", "Rotate Bass Level", lin (-12, 6, 0.1f), init.rotateBassDb, db);
-    add ("spread", "Spread", lin (0.5f, 1.5f, 0.1f), 1, k2);
+    add ("spread", "Spread", lin (0.5f, 2.5f, 0.1f), 1, k2);
     add ("size", "Size", lin (0.5f, 1.5f, 0.1f), 1, k2);
     for (int t = 0; t < hole::numTaps; ++t)
         for (int s = 0; s < 2; ++s)
@@ -49,10 +49,15 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
             add (tapId (t, s, false), n + "Time", words, (float) init.tap[t][s].words * 0.025f, ms);
             add (tapId (t, s, true), n + "Level", lin (-100, 100, 0.1f), init.tap[t][s].level * 100, pct);
         }
-    l.add (std::make_unique<AudioParameterBool> (ParameterID ("eq", 1), "EQ", false));
-    add ("eqbh", "EQ Bass Freq", logR (16, 6300, 1), 500, hzT, hzF); add ("eqbd", "EQ Bass Level", lin (-12, 12, 0.1f), 0, db);
-    add ("eqmh", "EQ Mid Freq", logR (63, 18000, 1), 1000, hzT, hzF); add ("eqmd", "EQ Mid Level", lin (-12, 12, 0.1f), 0, db); add ("eqmq", "EQ Mid Q", logR (0.267f, 34.62f, 0.001f), 1.414f, k2);
-    add ("eqth", "EQ Treble Freq", logR (400, 18000, 1), 4000, hzT, hzF); add ("eqtd", "EQ Treble Level", lin (-12, 12, 0.1f), 0, db);
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID ("algo", 1), "Tipo", StringArray { "Hall", "Room" }, 0));
+    for (int k = 0; k < 2; ++k)
+    {
+        const String i = k ? "pre" : "eq", n = k ? "Pre EQ" : "EQ";
+        l.add (std::make_unique<AudioParameterBool> (ParameterID (i, 1), n, false));
+        add (i + "bh", n + " Bass Freq", logR (16, 6300, 1), 500, hzT, hzF); add (i + "bd", n + " Bass Level", lin (-12, 12, 0.1f), 0, db);
+        add (i + "mh", n + " Mid Freq", logR (63, 18000, 1), 1000, hzT, hzF); add (i + "md", n + " Mid Level", lin (-12, 12, 0.1f), 0, db); add (i + "mq", n + " Mid Q", logR (0.267f, 34.62f, 0.001f), 1.414f, k2);
+        add (i + "th", n + " Treble Freq", logR (400, 18000, 1), 4000, hzT, hzF); add (i + "td", n + " Treble Level", lin (-12, 12, 0.1f), 0, db);
+    }
     return l;
 }
 
@@ -65,6 +70,7 @@ HoleProcessor::HoleProcessor()
     auto g = [this] (const String& id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); all[numAll++] = p; return p; };
     revL = g ("revl"); revR = g ("revr"); time = g ("time"); scale = g ("scale"); presence = g ("presence"); high = g ("high"); bassHz = g ("basshz"); bassDb = g ("bassdb");
     spread = g ("spread"); size = g ("size"); eqOn = g ("eq"); eqBH = g ("eqbh"); eqBD = g ("eqbd"); eqMH = g ("eqmh"); eqMD = g ("eqmd"); eqMQ = g ("eqmq"); eqTH = g ("eqth"); eqTD = g ("eqtd");
+    algo = g ("algo"); preOn = g ("pre"); preBH = g ("prebh"); preBD = g ("prebd"); preMH = g ("premh"); preMD = g ("premd"); preMQ = g ("premq"); preTH = g ("preth"); preTD = g ("pretd");
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) for (int k = 0; k < 2; ++k) taps[(size_t) (t * 4 + s * 2 + k)] = g (tapId (t, s, k == 1));
     mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain");
 }
@@ -77,6 +83,9 @@ hole::HallParams HoleProcessor::current() const
     p.reverbLevel[0] = *revL * 0.01f; p.reverbLevel[1] = *revR * 0.01f;
     p.time = *time; p.timeScale = *scale * 0.01f; p.presence = *presence; p.rotateHigh = *high; p.rotateBassHz = *bassHz; p.rotateBassDb = *bassDb; p.spread = *spread; p.size = *size;
     p.eq = { *eqOn > 0.5f, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD };
+    p.preEq = { *preOn > 0.5f, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD };
+    p.algorithm = roundToInt (algo->load());
+    if (p.algorithm == hole::algHall) p.spread = jmin (1.5f, p.spread);
     return p;
 }
 
@@ -137,8 +146,13 @@ void HoleProcessor::applyPreset (const Preset& q)
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) { setParam (tapId (t, s, false), (float) p.tap[t][s].words * 0.025f); setParam (tapId (t, s, true), p.tap[t][s].level * 100); }
     setParam ("revl", p.reverbLevel[0] * 100); setParam ("revr", p.reverbLevel[1] * 100); setParam ("time", p.time); setParam ("scale", p.timeScale * 100);
     setParam ("presence", p.presence); setParam ("high", p.rotateHigh); setParam ("basshz", p.rotateBassHz); setParam ("bassdb", p.rotateBassDb); setParam ("spread", p.spread); setParam ("size", p.size);
-    setParam ("eq", p.eq.on ? 1.0f : 0.0f); setParam ("eqbh", p.eq.bassHz); setParam ("eqbd", p.eq.bassDb); setParam ("eqmh", p.eq.midHz); setParam ("eqmd", p.eq.midDb); setParam ("eqmq", p.eq.midQ);
-    setParam ("eqth", p.eq.trebleHz); setParam ("eqtd", p.eq.trebleDb);
+    setParam ("algo", (float) p.algorithm);
+    for (int k = 0; k < 2; ++k)
+    {
+        const String i = k ? "pre" : "eq"; const auto& e = k ? p.preEq : p.eq;
+        setParam (i, e.on ? 1.0f : 0.0f); setParam (i + "bh", e.bassHz); setParam (i + "bd", e.bassDb); setParam (i + "mh", e.midHz); setParam (i + "md", e.midDb); setParam (i + "mq", e.midQ);
+        setParam (i + "th", e.trebleHz); setParam (i + "td", e.trebleDb);
+    }
     presetName = q.name;
 }
 
@@ -149,9 +163,9 @@ bool HoleProcessor::loadSysex (const File& f, String& message)
     const auto r = sysex::read (static_cast<const uint8_t*> (m.getData()), m.getSize());
     if (r.empty()) { message = u8 ("No hay presets de la Sony DPS-R7 en ese archivo."); return false; }
     std::vector<Preset> v; int halls = 0;
-    for (auto& q : r) { v.push_back ({ String (q.name), q.p, q.hall, q.otherEffects }); halls += q.hall ? 1 : 0; }
+    for (auto& q : r) { v.push_back ({ String (q.name), q.p, q.ready, q.otherEffects }); halls += q.ready ? 1 : 0; }
     imported = std::move (v); importedFrom = f.getFileNameWithoutExtension();
-    message = String (r.size()) + " presets, " + String (halls) + u8 (" de tipo Hall. Los demás esperan a su algoritmo.");
+    message = String (r.size()) + " presets, " + String (halls) + u8 (" de tipo Hall o Room. Los demás esperan a su algoritmo.");
     return true;
 }
 

@@ -7,7 +7,7 @@
 
 namespace sysex
 {
-struct Patch { std::string name; int algorithm = 0; bool hall = false; bool otherEffects = false; hole::HallParams p; };
+struct Patch { std::string name; int algorithm = 0; bool ready = false; bool otherEffects = false; hole::HallParams p; };
 
 inline std::vector<uint8_t> unpack (const uint8_t* d, size_t n)
 {
@@ -41,12 +41,13 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     constexpr size_t tail = 50, hallSize = 0x4A, eqSize = 16;
     if (n < 98 || d[1] > 13 || d[2] > 6 || d[3] > 7) return false;
     out.algorithm = d[1]; out.name = cleanName (d + n - tail + 2, 46);
-    out.hall = d[1] == 1 && n >= 48 + hallSize + tail;
-    if (! out.hall) return true;
+    out.ready = (d[1] == 1 || d[1] == 2) && n >= 48 + hallSize + tail;   // Hall y Room
+    if (! out.ready) return true;
+    const bool room = d[1] == 2;
     const uint8_t* r = d + n - tail - hallSize;
     auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
     auto level = [&] (int at) { const int v = word (r + at); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); };
-    hole::HallParams p;
+    hole::HallParams p; p.algorithm = room ? hole::algRoom : hole::algHall;
     for (int s = 0; s < 2; ++s)
     {
         p.reverbLevel[s] = level (4 + 2 * s);
@@ -55,19 +56,26 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
         for (int k = 0; k < 7; ++k)
             p.tap[order[k]][s] = { std::clamp (word (r + 0x0A + 8 * k + 2 * s), 1, 32767), level (0x0E + 8 * k + 2 * s) };
     }
-    p.time = std::clamp (seconds (word (r + 8)), 0.3f, 99.0f);
+    p.time = std::clamp (seconds (word (r + 8)) * (room ? 0.4f : 1.0f), 0.12f, 99.0f);
     p.presence = std::clamp (word (r + 0x42) / 256.0f, 0.004f, 1.0f);
     p.rotateHigh = std::clamp (word (r + 0x44) / 256.0f, 0.004f, 1.0f);
     p.rotateBassHz = std::clamp (hz (r[0x46]), 25.0f, 6300.0f);
     p.rotateBassDb = std::clamp ((r[0x47] - 120) / 10.0f, -12.0f, 6.0f);
-    p.spread = std::clamp ((r[0x48] - 10) * 0.1f, 0.5f, 1.5f); p.size = std::clamp ((r[0x49] - 10) * 0.1f, 0.5f, 1.5f);   // 15-25 = 0,5-1,5
-    if (d[3] == 1)
+    const int zero = room ? 0 : 10;   // Hall: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
+    p.spread = std::clamp ((r[0x48] - zero) * 0.1f, 0.5f, room ? 2.5f : 1.5f); p.size = std::clamp ((r[0x49] - zero) * 0.1f, 0.5f, 1.5f);
+    static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
+    auto lev = [] (int v) { return (v - 120) / 10.0f; };
+    auto stereoEq = [&] (const uint8_t* e) { return hole::EqParams { e[0] != 0, hz (e[2]), lev (e[4]), hz (e[10]), lev (e[12]), q[e[14] & 7], hz (e[6]), lev (e[8]) }; };
+    if (d[3] == 1) p.eq = stereoEq (r - eqSize);
+    bool preDone = d[2] == 0;
+    if (d[2] == 1) { p.preEq = stereoEq (d + 32); preDone = true; }
+    if (d[2] == 4)   // exciter + EQ: el EQ si; el exciter, solo si esta a cero
     {
-        const uint8_t* e = r - eqSize;
-        static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
-        p.eq = { e[0] != 0, hz (e[2]), (e[4] - 120) / 10.0f, hz (e[10]), (e[12] - 120) / 10.0f, q[e[14] & 7], hz (e[6]), (e[8] - 120) / 10.0f };
+        const uint8_t* e = d + 32;
+        p.preEq = { e[0] != 0, hz (e[6]), lev (e[8]), 1000, 0, 1.414f, hz (e[10]), lev (e[12]) };
+        preDone = e[0] == 0 || (word (e + 2) == 256 && word (e + 4) == 256);
     }
-    out.otherEffects = d[2] != 0 || d[3] > 1;
+    out.otherEffects = ! preDone || d[3] > 1;
     out.p = p;
     return true;
 }

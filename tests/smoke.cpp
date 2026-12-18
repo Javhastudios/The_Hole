@@ -35,7 +35,7 @@ int main (int argc, char** argv)
 
     MemoryBlock st; set ("time", 4.2f); p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (std::abs (q.current().time - 4.2f) < 0.02f && q.presetName == p.presetName, "el proyecto guarda y recupera los ajustes"); }
     String msg; { const File f = out.getChildFile ("malo.syx"); f.replaceWithText ("hola"); const bool r = p.loadSysex (f, msg); check (! r, "SysEx equivocado: " + msg); f.deleteFile(); }
-    if (argc > 2) { const bool r = p.loadSysex (File (String (argv[2])), msg); check (r, "SysEx real: " + msg); int n = 0; for (auto& q : p.imported) if (q.usable) { p.applyPreset (q); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.001f && g < 8)) check (false, q.name + String (g)); ++n; } check (n > 0, String (n) + " halls del SysEx suenan"); }
+    if (argc > 2) { const bool r = p.loadSysex (File (String (argv[2])), msg); check (r, "SysEx real: " + msg); int n = 0; for (auto& q : p.imported) if (q.usable) { p.applyPreset (q); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.001f && g < 8)) check (false, q.name + String (g)); ++n; } check (n > 0, String (n) + " presets del SysEx suenan"); }
     p.applyPreset (p.factory[0]);
 
     std::unique_ptr<AudioProcessorEditor> ed (p.createEditor()); ed->addToDesktop (ComponentPeer::windowHasTitleBar); ed->setVisible (true); wait (500);
@@ -47,6 +47,8 @@ int main (int argc, char** argv)
     { auto* k = find (*ed, "high"); const float a = p.current().rotateHigh; if (k) drag (k, 0, 50); check (k && p.current().rotateHigh < a - 0.02f, "el mando Rotate High responde al raton"); }
     { auto* k = find (*ed, "t3ln"); const auto a = p.current().tap[3][0].level; if (k) drag (k, 40, 0); const auto c = p.current(); check (k && c.tap[3][0].level != a, "el nivel de Early Ref. 1 se arrastra"); check (std::abs (c.tap[3][0].level - c.tap[3][1].level) < 1e-3f, "enlazado: el lado derecho le sigue"); }
     p.applyPreset (p.factory[2]); wait (200); shot (*ed, out.getChildFile ("2-classical.png"));
+    for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algRoom && q.p.preEq.on) { p.applyPreset (q); break; }
+    wait (200); shot (*ed, out.getChildFile ("4-room.png"));
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;
 }

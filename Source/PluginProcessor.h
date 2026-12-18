@@ -53,7 +53,7 @@ private:
     std::array<std::atomic<float>*, 64> all {};
     std::array<float, 64> last {};
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
-    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *eqOn, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD, *mix, *gain;
+    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *eqOn, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD, *algo, *preOn, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD, *mix, *gain;
     juce::SmoothedValue<float> wetS, dryS;
     juce::AudioBuffer<float> tmp;
     size_t numAll = 0;
