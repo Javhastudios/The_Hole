@@ -6,6 +6,17 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.2.0 (18/12/2026, noche): valores exactos de la máquina
+El usuario aportó el contenido de la memoria interna de su R7 (versión 1.20), donde están los 100 presets de fábrica con sus números. Solo se han leído
+los datos de los presets; el programa de Sony no se ha analizado ni copiado. **Ni ese archivo ni los presets de Sony se suben a este repositorio** (es público).
+- El usuario tiene `R7_100_presets_de_fabrica.syx`, para "Abrir SysEx…": 28 de tipo Hall. El plugin guarda una copia del último SysEx abierto en
+  `Documentos/The Hole/SysEx` y lo vuelve a cargar solo.
+- Los mandos usan ya la escala del panel de la R7. Con los valores de la máquina, sin retoques: Brilliant −35,9 dB, Classical −35, Recital −27,5,
+  Standard Large −29,6, y las cinco tomas de Size, Spread y Presence, unos −30.
+- Corregidos: Reverb Time de Standard Large es 2,4 s y el de Classical 2,0. **En el Hall, el Cross Predelay no cruza**: alimenta la cola de su lado.
+- Tabla exacta de Size y Spread a 0,8 (de Recital Hall). Medidas: 0,5, 0,8, 1,0 y 1,5. Las demás se calculan.
+- El realce de graves solo está en tres de las cuatro líneas; la cuarta lleva un nivel fijo en su lugar.
+
 ## Versión 0.1.1 (18/12/2026): Size, Spread y Presence medidos
 Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era en realidad Size 1,5; la buena de 0,5 es la `_03`):
 - **Size y Spread tienen una tabla de tiempos por valor**, no una escala: 0,5 equivale a ×0,65 y 1,5 a ×1,53. Exactas las de 0,5, 1,0 y 1,5 (`Hall.h`);
@@ -19,17 +30,16 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
   la reverb lleva los 2,807 ms fijos medidos en la R7. Tiempos exactos a la muestra (1 palabra = 0,025 ms).
 - **Comparado con las grabaciones** (los cuatro recorridos entre lados): Brilliant −33,5 dB, Standard Large −29, Classical −33.
   Tono plano: ±0,1 dB de 200 Hz a 5 kHz y ±0,15 de 30 Hz a 10 kHz, usando solo mandos de la R7.
-- **Presets:** tres halls de fábrica. Brilliant, con los valores del manual. Standard Large y Classical, deducidos: los tiempos son exactos, pero
-  sus niveles de Predelay (75 % y 50/20 %) guardan solo la proporción medida entre ellos; el valor absoluto es estimado.
+- **Presets:** tres halls de fábrica. Brilliant, con los valores del manual. Desde la 0.2.0, los tres con los de la máquina.
 - **SysEx:** botón "Abrir SysEx…". Lee volcados completos (19h) y sueltos (1Ch–1Eh). Con el archivo del usuario: 50 presets, 16 de tipo Hall.
   Los demás salen atenuados. Avisa si el preset llevaba otro efecto (phaser, flanger…) que aún no existe aquí.
   El archivo no se guarda con el proyecto: solo los ajustes del preset elegido. No subir aquí presets de Sony ni de terceros.
 
 ## Provisional, por confirmar con tomas nuevas
-- **Size y Spread entre 0,6-0,9 y 1,1-1,4:** calculados, sin medir.
-- **Rotate Bass:** escala sacada de tres puntos (+0,6 y unos +2,3 dB). Valores negativos o altos, sin comprobar.
-- **Pesos de las seis salidas de cada línea:** medidos a 2,0–2,35 s y a 3,0 s; en medio se interpola y fuera se mantienen.
-- **Cross Predelay y Cross Early Ref.:** según el diagrama del manual; sin medir. El ajuste de cada lado es lo que le llega desde el otro.
+- **Size y Spread a 0,6, 0,7, 0,9 y de 1,1 a 1,4:** calculados, sin medir.
+- **Rotate Bass:** escala sacada de +0,5, +0,6 y +2,0 dB. Valores negativos o altos, sin comprobar.
+- **Pesos de las seis salidas de cada línea:** medidos a 2,0 y 2,4 s; en medio se interpola y fuera se mantienen.
+- **Cross Early Ref.:** cruza de verdad (comprobado en Nemo, de tipo Room); el valor de cada canal es lo que sale por él.
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente

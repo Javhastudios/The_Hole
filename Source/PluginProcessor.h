@@ -34,6 +34,9 @@ public:
     std::vector<Preset> factory, imported;
     juce::String importedFrom, presetName;
     bool loadSysex (const juce::File&, juce::String& message);
+    // El ultimo SysEx abierto se copia aqui y vuelve a estar en la lista la proxima vez
+    static juce::File sysexFolder() { return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("The Hole/SysEx"); }
+    void restoreSysex();
     void applyPreset (const Preset&);
     hole::HallParams current() const;
 

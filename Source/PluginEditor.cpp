@@ -4,7 +4,7 @@ static String u8 (const char* s) { return String::fromUTF8 (s); }
 static const Colour cL = theme::acc, cR = theme::accSoft;
 
 static const char* const rowName[8] { "Reverb Level", "Predelay 1", "Predelay 2", "Cross Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref." };
-static const char* const rowInfo[8] { "entrada a todo", "a la cola", "a la cola", "desde el otro lado, a la cola", "directo a la salida", "directo a la salida", "pasa por Spread", "desde el otro lado, directo" };
+static const char* const rowInfo[8] { "entrada a todo", "a la cola", "a la cola", "a la cola (no cruza)", "directo a la salida", "directo a la salida", "pasa por Spread", "desde el otro lado, directo" };
 
 // ───────── mapa de ecos ─────────
 void EchoMap::paint (Graphics& g)
@@ -114,7 +114,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         proc.applyPreset (q); shown = q.name;
         note.setText (q.otherEffects ? u8 ("En la R7 lleva además un efecto que The Hole aún no tiene.") : String(), dontSendNotification); noteTicks = 300;
     };
-    fillPresets();
+    proc.restoreSysex(); fillPresets();
 
     const int b = 12; int y = 64;
     map.setBounds (b, y, W - 2 * b, 178);
@@ -145,7 +145,7 @@ void HoleEditor::fillPresets()
     if (! proc.imported.empty())
     {
         presets.addSectionHeading (proc.importedFrom);
-        for (size_t i = 0; i < proc.imported.size(); ++i) { presets.addItem (String ((int) i + 1).paddedLeft ('0', 2) + "  " + proc.imported[i].name, 1000 + (int) i); presets.setItemEnabled (1000 + (int) i, proc.imported[i].usable); }
+        for (size_t i = 0; i < proc.imported.size(); ++i) { presets.addItem (String ((int) i + 1).paddedLeft ('0', proc.imported.size() > 99 ? 3 : 2) + "  " + proc.imported[i].name, 1000 + (int) i); presets.setItemEnabled (1000 + (int) i, proc.imported[i].usable); }
     }
     shown = proc.presetName; presets.setText (shown, dontSendNotification);
 }
@@ -156,7 +156,13 @@ void HoleEditor::openSysex()
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c)
     {
         const auto f = c.getResult(); if (f == File()) return;
-        String m; proc.loadSysex (f, m); fillPresets(); note.setText (m, dontSendNotification); noteTicks = 360;
+        String m;
+        if (proc.loadSysex (f, m) && f.getParentDirectory() != HoleProcessor::sysexFolder())
+        {
+            const auto d = HoleProcessor::sysexFolder(); d.createDirectory(); const auto t = d.getChildFile (f.getFileName());
+            if (f.copyFileTo (t)) t.setLastModificationTime (Time::getCurrentTime());
+        }
+        fillPresets(); note.setText (m, dontSendNotification); noteTicks = 360;
     });
 }
 

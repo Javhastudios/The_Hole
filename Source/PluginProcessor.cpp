@@ -155,6 +155,14 @@ bool HoleProcessor::loadSysex (const File& f, String& message)
     return true;
 }
 
+void HoleProcessor::restoreSysex()
+{
+    auto files = sysexFolder().findChildFiles (File::findFiles, false, "*.syx");
+    if (files.isEmpty() || ! imported.empty()) return;
+    File last = files[0]; for (auto& f : files) if (f.getLastModificationTime() > last.getLastModificationTime()) last = f;
+    String m; loadSysex (last, m);
+}
+
 void HoleProcessor::getStateInformation (MemoryBlock& d)
 {
     auto s = apvts.copyState(); s.setProperty ("preset", presetName, nullptr);

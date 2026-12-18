@@ -95,15 +95,15 @@ public:
             const int o = 1 - s;
             direct[s] = t (er1, s, s) + t (er2, s, s) + t (crossEr, o, s);
             early2[s] = t (er2nd, s, s);
-            feed[s]   = t (pre1, s, s) + t (pre2, s, s) + t (crossPre, o, s);
+            feed[s]   = t (pre1, s, s) + t (pre2, s, s) + t (crossPre, s, s);   // en el Hall de la R7 el Cross Predelay no cruza (medido)
         }
 
         // Cuatro lineas: 0 LA, 1 LB, 2 RA, 3 RB
         float v[4];
         for (int i = 0; i < 4; ++i)
         {
-            lp[i] += now.rotateHigh * (feed[i >> 1] + back[i] - lp[i]);
-            v[i] = i == 1 ? lp[i] : shelf[i].run (lp[i]);      // LB no lleva el realce de graves
+            lp[i] += high * (feed[i >> 1] + back[i] - lp[i]);
+            v[i] = i == 1 ? lp[i] * lbGain : shelf[i].run (lp[i]);      // LB no lleva el realce de graves
             line[i].push (v[i]);
         }
         float tank[2] { 0, 0 };
@@ -111,7 +111,7 @@ public:
         {
             float y = 0;
             for (int k = 0; k < 6; ++k) y += weight[k] * x (line[i], g0.out[i][k], g1.out[i][k]);
-            tank[i >> 1] += i == 1 ? y * 1.0282f : y;
+            tank[i >> 1] += i == 1 ? y * 1.0268f : y;
         }
         static constexpr int dest[4] { 0, 3, 2, 1 };
         for (int i = 0; i < 4; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
@@ -142,11 +142,11 @@ public:
         outL = out[0]; outR = out[1];
     }
 
-    // Pesos de las seis salidas. Medidos a 2,0-2,35 s y a 3,0 s; en medio se interpola.
+    // Pesos de las seis salidas. Medidos con Reverb Time a 2,0 y a 2,4 s; en medio se interpola y fuera se mantienen.
     static void tapWeights (float seconds, float* w)
     {
         static constexpr float a[6] { 1, .913f, .891f, .826f, .696f, .6525f }, b[6] { 1, .880f, .844f, .745f, .665f, .589f };
-        const float m = std::clamp ((seconds - 2.35f) / 0.63f, 0.0f, 1.0f);
+        const float m = std::clamp ((seconds - 2.0f) / 0.4f, 0.0f, 1.0f);
         for (int k = 0; k < 6; ++k) w[k] = 0.3687f * (a[k] + m * (b[k] - a[k])) * (k & 1 ? -1.0f : 1.0f);
     }
 
@@ -172,31 +172,32 @@ private:
     struct Geometry { int tap[numTaps][2], out[4][6], len[4], ap[2][2][3]; };
 
     static bool isPrime (int n) { if (n < 4) return n > 1; if (n % 2 == 0) return false; for (int k = 3; k * k <= n; k += 2) if (n % k == 0) return false; return true; }
-    // La R7 tiene una tabla de tiempos por cada valor de Size y Spread. Medidas las de 0,5, 1,0 y 1,5; en medio se calcula
-    // (cada paso de 0,1 es un 9 % mas) y se busca el numero primo mas cercano.
+    // La R7 tiene una tabla de tiempos por cada valor de Size y Spread. Medidas las de 0,5, 0,8, 1,0 y 1,5;
+    // en medio se calcula y se busca el numero primo mas cercano.
     static int between (const int* v, float knob)
     {
-        const float k = std::clamp (std::round (knob * 10.0f) - 5.0f, 0.0f, 10.0f);   // 0..10
-        if (k == 0) return v[0];
-        if (k == 5) return v[1];
-        if (k == 10) return v[2];
-        const int lo = k < 5 ? 0 : 1; const double u = (k - 5 * lo) / 5.0;
-        const int n = (int) std::floor (std::exp (std::log (v[lo]) + u * (std::log (v[lo + 1]) - std::log (v[lo]))) + 0.5);
+        static constexpr int at[4] { 5, 8, 10, 15 };
+        const int k = std::clamp ((int) std::floor (knob * 10.0f + 0.5f), 5, 15);
+        int i = 0; while (i < 2 && k > at[i + 1]) ++i;
+        if (k == at[i]) return v[i];
+        if (k == at[i + 1]) return v[i + 1];
+        const double u = (double) (k - at[i]) / (at[i + 1] - at[i]);
+        const int n = (int) std::floor (std::exp (std::log (v[i]) + u * (std::log (v[i + 1]) - std::log (v[i]))) + 0.5);
         for (int d = 0; d < 60; ++d) { if (isPrime (n - d)) return n - d; if (isPrime (n + d)) return n + d; }
         return n;
     }
     static void geometry (Geometry& g, const HallParams& p)
     {
-        // lineas LA, LB, RA, RB; seis salidas de cada una, a Size 0,5 / 1,0 / 1,5
-        static constexpr int O[4][6][3] {
-            { { 509, 787, 1201 }, { 1201, 1847, 2819 }, { 1777, 2731, 4159 }, { 2521, 3881, 5923 }, { 3359, 5167, 7867 }, { 4007, 6163, 9397 } },
-            { { 719, 1109, 1693 }, { 1483, 2281, 2955 }, { 2053, 3163, 4817 }, { 2953, 4523, 6917 }, { 3793, 5827, 8887 }, { 4409, 6779, 10331 } },
-            { { 449, 691, 1061 }, { 1063, 1637, 2503 }, { 2063, 3169, 4831 }, { 2857, 4391, 6701 }, { 3533, 5437, 8291 }, { 4349, 6691, 10211 } },
-            { { 787, 1213, 1847 }, { 1637, 2521, 3851 }, { 2647, 4075, 6211 }, { 3331, 5119, 7817 }, { 4139, 6367, 9719 }, { 4783, 7349, 11197 } } };
-        static constexpr int L[4][3] { { 4637, 7129, 10867 }, { 4691, 7219, 11003 }, { 4799, 7393, 11257 }, { 4723, 7283, 11087 } };
-        static constexpr int A[2][2][3][3] {
-            { { { 359, 547, 839 }, { 617, 947, 1447 }, { 1013, 1559, 2377 } }, { { 433, 677, 1017 }, { 673, 1031, 1567 }, { 953, 1471, 2267 } } },
-            { { { 353, 557, 853 }, { 613, 953, 1439 }, { 1009, 1553, 2371 } }, { { 439, 673, 1031 }, { 661, 1021, 1559 }, { 967, 1481, 2251 } } } };
+        // lineas LA, LB, RA, RB; seis salidas de cada una, a Size 0,5 / 0,8 / 1,0 / 1,5
+        static constexpr int O[4][6][4] {
+            { { 509, 709, 787, 1201 }, { 1201, 1667, 1847, 2819 }, { 1777, 2459, 2731, 4159 }, { 2521, 3491, 3881, 5923 }, { 3359, 4643, 5167, 7867 }, { 4007, 5557, 6163, 9397 } },
+            { { 719, 997, 1109, 1693 }, { 1483, 2053, 2281, 2955 }, { 2053, 2843, 3163, 4817 }, { 2953, 4079, 4523, 6917 }, { 3793, 5237, 5827, 8887 }, { 4409, 6101, 6779, 10331 } },
+            { { 449, 631, 691, 1061 }, { 1063, 1471, 1637, 2503 }, { 2063, 2857, 3169, 4831 }, { 2857, 3947, 4391, 6701 }, { 3533, 4889, 5437, 8291 }, { 4349, 6029, 6691, 10211 } },
+            { { 787, 1093, 1213, 1847 }, { 1637, 2273, 2521, 3851 }, { 2647, 3659, 4075, 6211 }, { 3331, 4621, 5119, 7817 }, { 4139, 5737, 6367, 9719 }, { 4783, 6607, 7349, 11197 } } };
+        static constexpr int L[4][4] { { 4637, 6421, 7129, 10867 }, { 4691, 6491, 7219, 11003 }, { 4799, 6637, 7393, 11257 }, { 4723, 6547, 7283, 11087 } };
+        static constexpr int A[2][2][3][4] {
+            { { { 359, 499, 547, 839 }, { 617, 853, 947, 1447 }, { 1013, 1399, 1559, 2377 } }, { { 433, 601, 677, 1017 }, { 673, 929, 1031, 1567 }, { 953, 1361, 1471, 2267 } } },
+            { { { 353, 491, 557, 853 }, { 613, 857, 953, 1439 }, { 1009, 1409, 1553, 2371 } }, { { 439, 607, 673, 1031 }, { 661, 919, 1021, 1559 }, { 967, 1327, 1481, 2251 } } } };
         auto r = [] (double v, int hi) { return std::clamp ((int) std::floor (v + 0.5), 1, hi); };
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) g.tap[t][s] = r (p.tap[t][s].words * (double) p.timeScale, 2 * kMaxWords);
         for (int i = 0; i < 4; ++i) { for (int k = 0; k < 6; ++k) g.out[i][k] = between (O[i][k], p.size); g.len[i] = between (L[i], p.size); }
@@ -242,17 +243,19 @@ private:
         tapWeights (now.time, weight);
         // Lo que se pierde por vuelta no depende de Size: con Size menor las vueltas son mas cortas y la cola dura menos (medido)
         static constexpr double L[4] { 7129, 7219, 7393, 7283 };
-        // Escala del mando (dB y Hz del panel) a lo medido en los tres halls
-        const double D = 0.785 * now.rotateBassDb, hz = 0.725 * now.rotateBassHz, m = std::abs (D);
-        const double c = -(m < 1.8 ? 0.16 * m + 0.185 * m * m : 0.8874 + 0.5 * (m - 1.8)) * (D < 0 ? -1 : 1);
-        const double lift = std::max (c + D, c);          // lo maximo que sube en una vuelta
+        // Del valor del panel a lo medido en los halls 1, 11 y 12 (sus valores exactos se conocen)
+        const double n = now.rotateBassDb, D = std::abs (n) < 0.05 ? 0.0 : 0.973 * n - (n > 0 ? std::min (0.131, 0.25 * n) : 0.0);
+        const double lbDb = n > 0 ? std::max (0.0, 0.56 * n - 0.245) : 0.45 * n;   // LB no lleva el filtro: lleva un nivel fijo
         for (int i = 0; i < 4; ++i)
         {
-            double db = -60.0 * L[i] / 40000 / now.time;
-            if (db + lift > -0.02) db = -0.02 - lift;      // nunca deja de apagarse
+            double db = -60.0 * L[i] / 40000 / (0.985 * now.time);
+            const double lift = i == 1 ? lbDb : std::max (0.0, D);                 // lo maximo que sube en una vuelta
+            if (db + lift > -0.02) db = -0.02 - lift;                              // nunca deja de apagarse
             fb[i] = (float) std::pow (10.0, db / 20);
-            const float z = shelf[i].z; shelf[i].lowShelf (hz, D, std::pow (10.0, c / 20)); shelf[i].z = z;
+            const float z = shelf[i].z; shelf[i].lowShelf (0.725 * now.rotateBassHz, D); shelf[i].z = z;
         }
+        lbGain = (float) std::pow (10.0, lbDb / 20);
+        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh));
         for (int s = 0; s < 2; ++s)
         {
             eqB[s].lowShelf (now.eq.bassHz, now.eq.bassDb); eqT[s].highShelf (now.eq.trebleHz, now.eq.trebleDb);
@@ -263,7 +266,7 @@ private:
     Line pline[2], line[4], ap[2][2][3];
     Geometry g0 {}, g1 {};
     HallParams target, now;
-    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[4] {}, lp[4] {}, back[4] {}, pres[2] {}, fade = 1;
+    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[4] {}, lp[4] {}, back[4] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1;
     First shelf[4], eqB[2], eqT[2];
     Biquad eqM[2];
     bool pending = false;
