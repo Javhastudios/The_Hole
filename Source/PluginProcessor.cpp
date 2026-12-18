@@ -5,7 +5,7 @@ using namespace juce;
 static String u8 (const char* s) { return String::fromUTF8 (s); }
 static String comma (double v, int dec) { return String (v, dec).replaceCharacter ('.', ','); }
 static double parse (const String& t) { return t.replaceCharacter (',', '.').retainCharacters ("-0123456789.").getDoubleValue(); }
-static const char* const tapNames[hole::numTaps] { "Predelay 1", "Predelay 2", "Cross Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref." };
+static const char* const tapNames[hole::numTaps] { "Predelay 1", "Predelay 2", "Cross Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref.", "Early Ref. 3", "2nd Predelay", "2nd Cross Predelay" };
 
 AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
 {
@@ -49,7 +49,7 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
             add (tapId (t, s, false), n + "Time", words, (float) init.tap[t][s].words * 0.025f, ms);
             add (tapId (t, s, true), n + "Level", lin (-100, 100, 0.1f), init.tap[t][s].level * 100, pct);
         }
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID ("algo", 1), "Tipo", StringArray { "Hall", "Room" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID ("algo", 1), "Tipo", StringArray { "Hall", "Room", "Plate" }, 0));
     for (int k = 0; k < 2; ++k)
     {
         const String i = k ? "pre" : "eq", n = k ? "Pre EQ" : "EQ";
@@ -85,7 +85,7 @@ hole::HallParams HoleProcessor::current() const
     p.eq = { *eqOn > 0.5f, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD };
     p.preEq = { *preOn > 0.5f, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD };
     p.algorithm = roundToInt (algo->load());
-    if (p.algorithm == hole::algHall) p.spread = jmin (1.5f, p.spread);
+    if (p.algorithm != hole::algRoom) p.spread = jmin (1.5f, p.spread);
     return p;
 }
 
@@ -165,7 +165,7 @@ bool HoleProcessor::loadSysex (const File& f, String& message)
     std::vector<Preset> v; int halls = 0;
     for (auto& q : r) { v.push_back ({ String (q.name), q.p, q.ready, q.otherEffects }); halls += q.ready ? 1 : 0; }
     imported = std::move (v); importedFrom = f.getFileNameWithoutExtension();
-    message = String (r.size()) + " presets, " + String (halls) + u8 (" de tipo Hall o Room. Los demás esperan a su algoritmo.");
+    message = String (r.size()) + " presets, " + String (halls) + u8 (" de tipo Hall, Room o Plate. Los demás esperan a su algoritmo.");
     return true;
 }
 

@@ -1,5 +1,5 @@
 #pragma once
-// Algoritmos Hall y Room (estereo-estereo) reconstruidos a partir de medidas de la Sony DPS-R7. Todo a 40 kHz.
+// Algoritmos Hall, Room y Plate (estereo-estereo) reconstruidos a partir de medidas de la Sony DPS-R7. Todo a 40 kHz.
 // Tiempos en "palabras": 1 palabra = 0,025 ms.
 #include <algorithm>
 #include <array>
@@ -9,13 +9,14 @@
 
 namespace hole
 {
-enum Tap { pre1, pre2, crossPre, er1, er2, er2nd, crossEr, numTaps };
+enum Tap { pre1, pre2, crossPre, er1, er2, er2nd, crossEr, er3, pre2nd, crossPre2, numTaps };   // los tres ultimos, solo en Plate
 
 struct TapValue { int words = 1; float level = 0; };   // nivel con signo: negativo = fase invertida
 
 struct EqParams { bool on = false; float bassHz = 500, bassDb = 0, midHz = 1000, midDb = 0, midQ = 1.04f, trebleHz = 4000, trebleDb = 0; };
 
-enum Algorithm { algHall, algRoom, numAlgorithms };
+enum Algorithm { algHall, algRoom, algPlate, numAlgorithms };
+inline bool tapExists (int algorithm, int tap) { return tap < er3 || algorithm == algPlate; }
 
 struct HallParams
 {
@@ -73,6 +74,7 @@ public:
         for (auto& l : pline) l.make (17);
         for (auto& l : line) l.make (15);
         for (auto& s : ap) for (auto& c : s) for (auto& a : c) a.make (13);
+        for (auto& s : in2) for (auto& a : s) a.make (13);
         setNow (HallParams());
     }
 
@@ -81,7 +83,8 @@ public:
         for (auto& l : pline) l.clear();
         for (auto& l : line) l.clear();
         for (auto& s : ap) for (auto& c : s) for (auto& a : c) a.clear();
-        for (int i = 0; i < 4; ++i) { lp[i] = 0; shelf[i].z = 0; back[i] = 0; }
+        for (auto& s : in2) for (auto& a : s) a.clear();
+        for (int i = 0; i < 6; ++i) { lp[i] = 0; shelf[i].z = 0; back[i] = 0; }
         for (int s = 0; s < 2; ++s) { pres[s] = 0; pre[s].clear(); post[s].clear(); }
     }
 
@@ -103,49 +106,45 @@ public:
             pres[s] += now.presence * (x0 - pres[s]);
             pline[s].push (pres[s]);
         }
+        const bool plate = now.algorithm == algPlate;
         for (int s = 0; s < 2; ++s)
         {
-            const int o = 1 - s;
-            direct[s] = t (er1, s, s) + t (er2, s, s) + t (crossEr, o, s);
+            // Medido: en Hall el Cross Predelay no cruza (en Plate se supone igual); el Cross Early Ref. cruza en Room y no en Plate
+            direct[s] = t (er1, s, s) + t (er2, s, s) + t (crossEr, plate ? s : 1 - s, s);
             early2[s] = t (er2nd, s, s);
-            feed[s]   = t (pre1, s, s) + t (pre2, s, s) + t (crossPre, s, s);   // en el Hall de la R7 el Cross Predelay no cruza (medido)
+            feed[s]   = t (pre1, s, s) + t (pre2, s, s) + t (crossPre, s, s);
+            if (plate)      // un Spread antes de la cola, con dos difusores; el 2nd Predelay se lo salta
+            {
+                direct[s] += t (er3, s, s);
+                for (int k = 0; k < 2; ++k) feed[s] = diffuse (in2[s][k], feed[s], g0.in[s][k], g1.in[s][k], k);
+                feed[s] += t (pre2nd, s, s) + t (crossPre2, s, s);
+            }
         }
 
-        // Cuatro lineas: 0 LA, 1 LB, 2 RA, 3 RB
-        float v[4];
-        for (int i = 0; i < 4; ++i)
-        {
-            lp[i] += high * (feed[i >> 1] + back[i] - lp[i]);
-            v[i] = i == 1 ? lp[i] * lbGain : shelf[i].run (lp[i]);      // LB no lleva el realce de graves
-            line[i].push (v[i]);
-        }
+        // Lineas: 0 LA, 1 LB, 2 RA, 3 RB y, en Plate, 4 LC, 5 RC
+        const int lines = plate ? 6 : 4;
+        static constexpr int side[6] { 0, 0, 1, 1, 0, 1 }, dest[6] { 0, 3, 2, 1, 4, 5 };
         float tank[2] { 0, 0 };
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < lines; ++i)
         {
+            lp[i] += high * (feed[side[i]] + back[i] - lp[i]);
+            line[i].push (plate ? lp[i] : i == 1 ? lp[i] * lbGain : shelf[i].run (lp[i]));      // LB no lleva el realce de graves; Plate, en ninguna
             float y = 0;
             for (int k = 0; k < 6; ++k) y += weight[k] * x (line[i], g0.out[i][k], g1.out[i][k]);
-            tank[i >> 1] += i == 1 ? y * 1.0268f : y;
+            tank[side[i]] += i == 1 && ! plate ? y * 1.0268f : y;
         }
-        static constexpr int dest[4] { 0, 3, 2, 1 };
-        for (int i = 0; i < 4; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
+        for (int i = 0; i < lines; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
 
         float out[2];
-        static constexpr float gc[3] { 0.5625f, 0.65f, 0.72f };
         for (int s = 0; s < 2; ++s)
         {
             const float e = tank[s] + early2[s];
             float sum = direct[s];
             for (int c = 0; c < 2; ++c)
             {
+                if (plate && c != s) continue;            // Plate usa una sola cadena por lado
                 float y = e;
-                for (int k = 0; k < 3; ++k)
-                {
-                    auto& d = ap[s][c][k];
-                    const float z = x (d, g0.ap[s][c][k], g1.ap[s][c][k], 1);
-                    const float w = y - gc[k] * z;
-                    y = gc[k] * w + z;
-                    d.push (w);
-                }
+                for (int k = 0; k < 3; ++k) y = diffuse (ap[s][c][k], y, g0.ap[s][c][k], g1.ap[s][c][k], k);
                 sum += y;
             }
             if (now.eq.on) sum = post[s].run (sum);
@@ -171,10 +170,10 @@ public:
     static double meanLength (int algorithm) { return algorithm == algRoom ? 2887.0 : 7219.0; }
 
     // primeros ecos de la cola por lado (para el dibujo): seis de una linea y seis de la otra
-    static std::array<std::array<int, 12>, 2> firstEchoes (int algorithm, float size)
+    static std::array<std::vector<int>, 2> firstEchoes (int algorithm, float size)
     {
-        HallParams p; p.algorithm = algorithm; p.size = size; Geometry g; geometry (g, p); std::array<std::array<int, 12>, 2> o {};
-        for (size_t i = 0; i < 4; ++i) for (size_t k = 0; k < 6; ++k) o[i >> 1][(i & 1) * 6 + k] = g.out[i][k];
+        HallParams p; p.algorithm = algorithm; p.size = size; Geometry g; geometry (g, p); std::array<std::vector<int>, 2> o;
+        for (int i : { 0, 1, 2, 3, 4, 5 }) if (i < 4 || algorithm == algPlate) for (int k = 0; k < 6; ++k) o[i < 4 ? (size_t) i >> 1 : (size_t) i - 4].push_back (g.out[i][k]);
         return o;
     }
 
@@ -189,7 +188,7 @@ private:
         void push (float v) { w = (w + 1) & mask; b[(size_t) w] = v; }
         float at (int d) const { return b[(size_t) ((w - d) & mask)]; }
     };
-    struct Geometry { int tap[numTaps][2], out[4][6], len[4], ap[2][2][3]; };
+    struct Geometry { int tap[numTaps][2], out[6][6], len[6], ap[2][2][3], in[2][2]; };
 
     static bool isPrime (int n) { if (n < 4) return n > 1; if (n % 2 == 0) return false; for (int k = 3; k * k <= n; k += 2) if (n % k == 0) return false; return true; }
     // La R7 tiene una tabla de tiempos por cada valor de Size y Spread. Aqui estan las medidas (at: valor del mando x 10);
@@ -203,10 +202,9 @@ private:
         if (k < at[0]) n = v[0] * (double) k / at[0];
         else if (k > at[N - 1]) n = v[N - 1] * (double) k / at[N - 1];
         else n = std::exp (std::log (v[i]) + (double) (k - at[i]) / (at[i + 1] - at[i]) * (std::log (v[i + 1]) - std::log (v[i])));
-        const int m = std::max (3, (int) std::floor (n + 0.5));
-        for (int d = 0; d < 60; ++d) { if (isPrime (m - d)) return m - d; if (isPrime (m + d)) return m + d; }
-        return m;
+        return near (std::max (3, (int) std::floor (n + 0.5)));
     }
+    static int near (int m) { for (int d = 0; d < 60; ++d) { if (isPrime (m - d)) return m - d; if (isPrime (m + d)) return m + d; } return m; }
     template <int NS, int NP>
     static void fill (Geometry& g, const HallParams& p, const int (&as)[NS], const int (&O)[4][6][NS], const int (&L)[4][NS], const int (&ap)[NP], const int (&A)[2][2][3][NP])
     {
@@ -215,6 +213,7 @@ private:
     }
     static void geometry (Geometry& g, const HallParams& p)
     {
+        g = {};
         auto r = [] (double v, int hi) { return std::clamp ((int) std::floor (v + 0.5), 1, hi); };
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) g.tap[t][s] = r (p.tap[t][s].words * (double) p.timeScale, 2 * kMaxWords);
         // Lineas LA, LB, RA, RB; seis salidas de cada una. Difusores: lado, cadena, orden.
@@ -245,6 +244,17 @@ private:
                 { { { 359, 499, 547, 839 }, { 617, 853, 947, 1447 }, { 1013, 1399, 1559, 2377 } }, { { 433, 601, 677, 1017 }, { 673, 929, 1031, 1567 }, { 953, 1361, 1471, 2267 } } },
                 { { { 353, 491, 557, 853 }, { 613, 857, 953, 1439 }, { 1009, 1409, 1553, 2371 } }, { { 439, 607, 673, 1031 }, { 661, 919, 1021, 1559 }, { 967, 1327, 1481, 2251 } } } };
             fill (g, p, at, O, L, at, A);
+            if (p.algorithm == algPlate)
+            {   // LC y RC, y los difusores de entrada. Medidos a 1,0; el resto, con la proporcion de las demas tablas
+                static constexpr int C[2][6] { { 701, 1627, 3181, 4397, 5431, 6701 }, { 773, 1861, 2729, 3889, 5153, 6151 } }, CL[2] { 7369, 7151 }, I[2][2] { { 631, 1117 }, { 617, 1181 } };
+                auto sc = [] (int v, float knob) { const int t[4] { (int) std::lround (v * 0.65), (int) std::lround (v * 0.9), v, (int) std::lround (v * 1.525) }; return near (between (at, t, knob)); };
+                for (int s = 0; s < 2; ++s)
+                {
+                    for (int k = 0; k < 6; ++k) g.out[4 + s][k] = sc (C[s][k], p.size);
+                    g.len[4 + s] = sc (CL[s], p.size);
+                    for (int k = 0; k < 2; ++k) g.in[s][k] = sc (I[s][k], p.spread);
+                }
+            }
         }
     }
 
@@ -253,6 +263,13 @@ private:
     {
         const float a = l.at (d1 - adj);
         return fade >= 1 ? a : a * fade + l.at (d0 - adj) * (1 - fade);
+    }
+    float diffuse (Line& d, float y, int d0, int d1, int k) const
+    {
+        static constexpr float gc[3] { 0.5625f, 0.65f, 0.72f };
+        const float z = x (d, d0, d1, 1), w = y - gc[k] * z;
+        d.push (w);
+        return gc[k] * w + z;
     }
     float t (int tap, int from, int to) const { return lev[tap][to] == 0 ? 0.0f : lev[tap][to] * x (pline[from], g0.tap[tap][to], g1.tap[tap][to]); }
 
@@ -268,7 +285,16 @@ private:
         {
             Geometry g; geometry (g, target); g0 = g1;
             if (std::memcmp (&g, &g1, sizeof g) != 0) { g1 = g; fade = 0; }
-            if (now.algorithm != target.algorithm) { now.algorithm = target.algorithm; coefs(); }
+            if (now.algorithm != target.algorithm)
+            {   // lo que el tipo nuevo usa y el anterior no, empieza vacio
+                if (target.algorithm == algPlate)
+                {
+                    for (int i : { 4, 5 }) { line[i].clear(); lp[i] = 0; back[i] = 0; }
+                    for (auto& s : in2) for (auto& a : s) a.clear();
+                }
+                else if (now.algorithm == algPlate) for (int s = 0; s < 2; ++s) for (auto& a : ap[s][1 - s]) a.clear();
+                now.algorithm = target.algorithm; coefs();
+            }
             pending = false;
         }
         constexpr float k = 0.04f;                       // unos 20 ms
@@ -289,14 +315,14 @@ private:
     {
         tapWeights (now.algorithm, now.time, weight);
         // Lo que se pierde por vuelta no depende de Size: con Size menor las vueltas son mas cortas y la cola dura menos (medido)
-        static constexpr double LL[numAlgorithms][4] { { 7129, 7219, 7393, 7283 }, { 2851, 2887, 2953, 2909 } };
+        static constexpr double LL[numAlgorithms][6] { { 7129, 7219, 7393, 7283, 0, 0 }, { 2851, 2887, 2953, 2909, 0, 0 }, { 7129, 7219, 7393, 7283, 7369, 7151 } };
         const double* L = LL[now.algorithm];
         // Del valor del panel a lo medido en los halls 1, 11 y 12 (sus valores exactos se conocen)
-        const double n = now.rotateBassDb, D = std::abs (n) < 0.05 ? 0.0 : 0.973 * n - (n > 0 ? std::min (0.131, 0.25 * n) : 0.0);
+        const double n = now.algorithm == algPlate ? 0.0 : now.rotateBassDb, D = std::abs (n) < 0.05 ? 0.0 : 0.973 * n - (n > 0 ? std::min (0.131, 0.25 * n) : 0.0);
         const double lbDb = n > 0 ? std::max (0.0, 0.56 * n - 0.245) : 0.45 * n;   // LB no lleva el filtro: lleva un nivel fijo
         // Duracion real frente a la del panel: 0,985 en Hall; en Room, de 1,02 (1,24 s) a 1,08 (0,52 s)
         const double real = now.algorithm == algRoom ? std::clamp (1.02 + 0.0536 * (1.0 / now.time - 0.806), 1.0, 1.08) : 0.985;
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 6; ++i)
         {
             double db = -60.0 * L[i] / 40000 / (real * now.time);
             const double lift = i == 1 ? lbDb : std::max (0.0, D);                 // lo maximo que sube en una vuelta
@@ -309,11 +335,11 @@ private:
         for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq); post[s].set (now.eq); }
     }
 
-    Line pline[2], line[4], ap[2][2][3];
+    Line pline[2], line[6], ap[2][2][3], in2[2][2];
     Geometry g0 {}, g1 {};
     HallParams target, now;
-    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[4] {}, lp[4] {}, back[4] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1;
-    First shelf[4];
+    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[6] {}, lp[6] {}, back[6] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1;
+    First shelf[6];
     Eq pre[2], post[2];
     bool pending = false;
     unsigned count = 0;

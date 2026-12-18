@@ -49,6 +49,9 @@ int main (int argc, char** argv)
     p.applyPreset (p.factory[2]); wait (200); shot (*ed, out.getChildFile ("2-classical.png"));
     for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algRoom && q.p.preEq.on) { p.applyPreset (q); break; }
     wait (200); shot (*ed, out.getChildFile ("4-room.png"));
+    for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algPlate) { p.applyPreset (q); break; }
+    { auto* q = p.apvts.getParameter ("algo"); q->setValueNotifyingHost (1.0f); } wait (200); shot (*ed, out.getChildFile ("5-plate.png"));
+    { auto* k = find (*ed, p.tapId (hole::er3, 0, true)); const float a = p.current().tap[hole::er3][0].level; if (k) drag (k, 40, 0); check (k && k->isVisible() && p.current().tap[hole::er3][0].level != a, "Plate: el nivel de Early Ref. 3 se arrastra"); }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;
 }

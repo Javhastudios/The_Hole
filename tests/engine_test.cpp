@@ -50,14 +50,31 @@ int main()
         auto first = [] (const V& v) { float m = 0; for (float x : v) m = std::max (m, std::abs (x)); for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i]) > 0.35f * m) return (double) i / 48; return -1.0; };
         check (std::abs (first (l) - (713 / 40.0 + 2.807)) < 0.06, "Room: cola en su sitio", first (l)); check (std::abs (first (d) - (400 / 40.0 + 2.807)) < 0.06, "Room: el cruce directo sale por el otro lado", first (d));
     }
+    {   // Plate: primer eco (linea LC, 701 palabras), 2nd Predelay sin el Spread de entrada, Early Ref. 3 y Cross Early Ref. por su lado
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algPlate; p.time = 2; p.rotateHigh = 1; p.tap[pre2nd][0] = { 400, 1 };
+        auto near = [] (const V& v, double ms) { float m = 0; for (int i = (int) (ms * 48) - 2; i < (int) (ms * 48) + 4; ++i) m = std::max (m, std::abs (v[(size_t) i])); return (double) m; };
+        r.hall.setNow (p); V l, d; ir (r, 48000, false, 1, l, d); const double a = near (l, 1101 / 40.0 + 2.807);
+        check (a > 0.02 && near (l, 1000 / 40.0 + 2.807) < 0.01 * a, "Plate: cola en su sitio", a);
+        check (energy (d, 48000, 0, 0.18) < 1e-9 && energy (d, 48000, 0.2, 1) > 1e-4, "Plate: cruza mas tarde", energy (d, 48000, 0.2, 1));
+        p = HallParams(); p.algorithm = algPlate; p.tap[er3][0] = { 1880, 0.5f }; p.tap[crossEr][0] = { 520, 0.5f }; r.hall.setNow (p); ir (r, 48000, false, 1, l, d);
+        check (near (l, 1880 / 40.0 + 2.807) > 0.3 && near (l, 520 / 40.0 + 2.807) > 0.3 && energy (d, 48000, 0, 1) < 1e-9, "Plate: ecos sueltos por su lado", near (l, 520 / 40.0 + 2.807));
+    }
+    for (float T : { 2.0f, 5.0f })
+    {
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algPlate; p.time = T; p.rotateHigh = 1; for (int s = 0; s < 2; ++s) p.tap[pre1][s] = { 1, 1 }; r.hall.setNow (p);
+        V l, d; const double a = 0.45, b = a + 0.5 * T; ir (r, 48000, false, b + 0.6, l, d);
+        const double m = -60 * (b - a) / (10 * std::log10 (energy (l, 48000, b, b + 0.5) / energy (l, 48000, a, a + 0.5)));
+        check (std::abs (m / T - 1) < 0.15, "Plate: duracion como el mando", m);
+    }
+    for (int alg : { (int) algHall, (int) algPlate })
     {   // extremos: nunca se descontrola ni da NaN
-        Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.time = 99; p.rotateBassDb = 6; p.size = 1.5f; p.spread = 1.5f;
+        Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.algorithm = alg; p.time = 99; p.rotateBassDb = 6; p.size = 1.5f; p.spread = 1.5f;
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) p.tap[t][s] = { 32767, 1 };
         r.hall.setNow (p); V a (480), l (480), d (480); unsigned s = 1; double first = 0, last = 0;
         for (int k = 0; k < 12000; ++k)
         {
             for (auto& v : a) { s = s * 1664525u + 1013904223u; v = k < 100 ? (float) ((int) s / 2147483648.0 * 0.1) : 0; }
-            if (k % 40 == 0 && k < 2000) { p.algorithm = k % 200 ? algHall : algRoom; p.size = k % 80 ? 0.5f : 1.5f; p.spread = k % 120 ? 2.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
+            if (k % 40 == 0 && k < 2000) { p.algorithm = k % 200 == 0 ? (int) algRoom : k % 120 == 0 ? (int) algPlate : alg; p.size = k % 80 ? 0.5f : 1.5f; p.spread = k % 120 ? 2.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
             r.process (a.data(), a.data(), l.data(), d.data(), 480); double m = 0; for (float v : l) { if (! std::isfinite (v)) m = 1e9; m = std::max (m, (double) std::abs (v)); }
             if (k > 3000 && k < 3600) first = std::max (first, m);
             if (k > 11400) last = std::max (last, m);

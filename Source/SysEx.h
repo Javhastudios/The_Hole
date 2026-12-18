@@ -38,31 +38,34 @@ inline float seconds (int i) { return i <= 100 ? i * 0.1f : (float) (i - 90); }
 // Un preset: ALG 4, LCL.MIDI 12, INPUT 16, PRE-EF 0-22, OUTPUT 16, POST-EF 0-22, reverb, fecha 2, nombre 47, suma 1
 inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
 {
-    constexpr size_t tail = 50, hallSize = 0x4A, eqSize = 16;
+    constexpr size_t tail = 50, eqSize = 16;
     if (n < 98 || d[1] > 13 || d[2] > 6 || d[3] > 7) return false;
     out.algorithm = d[1]; out.name = cleanName (d + n - tail + 2, 46);
-    out.ready = (d[1] == 1 || d[1] == 2) && n >= 48 + hallSize + tail;   // Hall y Room
+    const bool room = d[1] == 2, plate = d[1] == 3;
+    const size_t size = plate ? 0x60 : 0x4A;
+    out.ready = d[1] >= 1 && d[1] <= 3 && n >= 48 + size + tail;   // Hall, Room y Plate
     if (! out.ready) return true;
-    const bool room = d[1] == 2;
-    const uint8_t* r = d + n - tail - hallSize;
+    const uint8_t* r = d + n - tail - size;
     auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
     auto level = [&] (int at) { const int v = word (r + at); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); };
-    hole::HallParams p; p.algorithm = room ? hole::algRoom : hole::algHall;
+    hole::HallParams p; p.algorithm = plate ? hole::algPlate : room ? hole::algRoom : hole::algHall;
+    // orden en la maquina. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
+    const std::vector<int> order = plate ? std::vector<int> { hole::pre1, hole::pre2, hole::pre2nd, hole::crossPre, hole::crossPre2, hole::er1, hole::er2, hole::er3, hole::er2nd, hole::crossEr }
+                                         : std::vector<int> { hole::pre1, hole::pre2, hole::crossPre, hole::er1, hole::er2, hole::er2nd, hole::crossEr };
     for (int s = 0; s < 2; ++s)
     {
         p.reverbLevel[s] = level (4 + 2 * s);
-        // orden de la maquina: pre 1, pre 2, cross pre, er 1, er 2, 2nd er, cross er. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
-        static constexpr hole::Tap order[7] { hole::pre1, hole::pre2, hole::crossPre, hole::er1, hole::er2, hole::er2nd, hole::crossEr };
-        for (int k = 0; k < 7; ++k)
-            p.tap[order[k]][s] = { std::clamp (word (r + 0x0A + 8 * k + 2 * s), 1, 32767), level (0x0E + 8 * k + 2 * s) };
+        for (int k = 0; k < (int) order.size(); ++k)
+            p.tap[order[(size_t) k]][s] = { std::clamp (word (r + 0x0A + 8 * k + 2 * s), 1, 32767), level (0x0E + 8 * k + 2 * s) };
     }
+    const uint8_t* e2 = r + 0x0A + 8 * order.size();               // Presence, Rotate High y lo que sigue
     p.time = std::clamp (seconds (word (r + 8)) * (room ? 0.4f : 1.0f), 0.12f, 99.0f);
-    p.presence = std::clamp (word (r + 0x42) / 256.0f, 0.004f, 1.0f);
-    p.rotateHigh = std::clamp (word (r + 0x44) / 256.0f, 0.004f, 1.0f);
-    p.rotateBassHz = std::clamp (hz (r[0x46]), 25.0f, 6300.0f);
-    p.rotateBassDb = std::clamp ((r[0x47] - 120) / 10.0f, -12.0f, 6.0f);
-    const int zero = room ? 0 : 10;   // Hall: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
-    p.spread = std::clamp ((r[0x48] - zero) * 0.1f, 0.5f, room ? 2.5f : 1.5f); p.size = std::clamp ((r[0x49] - zero) * 0.1f, 0.5f, 1.5f);
+    p.presence = std::clamp (word (e2) / 256.0f, 0.004f, 1.0f);
+    p.rotateHigh = std::clamp (word (e2 + 2) / 256.0f, 0.004f, 1.0f);
+    if (! plate) { p.rotateBassHz = std::clamp (hz (e2[4]), 25.0f, 6300.0f); p.rotateBassDb = std::clamp ((e2[5] - 120) / 10.0f, -12.0f, 6.0f); }
+    const uint8_t spreadRaw = e2[plate ? 4 : 6], sizeRaw = e2[plate ? 5 : 7];
+    const int zero = room ? 0 : 10;   // Hall y Plate: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
+    p.spread = std::clamp ((spreadRaw - zero) * 0.1f, 0.5f, room ? 2.5f : 1.5f); p.size = std::clamp ((sizeRaw - zero) * 0.1f, 0.5f, 1.5f);
     static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
     auto lev = [] (int v) { return (v - 120) / 10.0f; };
     auto stereoEq = [&] (const uint8_t* e) { return hole::EqParams { e[0] != 0, hz (e[2]), lev (e[4]), hz (e[10]), lev (e[12]), q[e[14] & 7], hz (e[6]), lev (e[8]) }; };

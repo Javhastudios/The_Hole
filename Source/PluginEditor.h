@@ -49,6 +49,7 @@ private:
     struct Panel : juce::Component { std::function<void (juce::Graphics&)> draw; void paint (juce::Graphics& g) override { draw (g); } };
     void timerCallback() override;
     void fillPresets();
+    void arrange();                    // coloca las filas segun el tipo
     void flip (const juce::String& id);
     void openSysex();
     void paintPanel (juce::Graphics&);
@@ -58,12 +59,13 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
-    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
+    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
     juce::OwnedArray<Knob> main, eq, pre, out;
-    juce::OwnedArray<Number> nums;     // reverb level y los 7 ecos
+    juce::OwnedArray<Number> nums;     // reverb level y los 10 ecos (Hall y Room usan 7)
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
     bool linking = false, showPre = false;
+    int shownAlgo = -1;
     juce::String shown;
     int noteTicks = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HoleEditor)

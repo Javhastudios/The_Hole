@@ -1,10 +1,19 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 18/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md` y `claude/r7-hall-referencia.md`.
+> Actualizado: 19/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md` y `claude/r7-hall-referencia.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+
+## Versión 0.4.0 (19/12/2026): Plate
+- Sacado de una sola toma del usuario, Gold-foil plate (3), con los valores de la máquina. Error en los cuatro recorridos: entre −30 y −35 dB. Tono plano (±0,5 dB).
+- **En qué se diferencia del Hall:** seis líneas en vez de cuatro (las dos nuevas, LC y RC, vuelven a su propio lado); un Spread también a la entrada, con solo dos
+  difusores; el Spread de salida es una sola cadena por lado; sin Rotate Bass. Pesos de las salidas y duración, como en el Hall.
+- **Ecos nuevos:** Early Ref. 3, 2nd Predelay y 2nd Cross Predelay. Los dos últimos entran en la cola sin pasar por Spread. En la toma, el Cross Early Ref. sale por su mismo lado.
+- **Sin medir:** Size y Spread distintos de 1,0 (cuatro líneas y la salida usan la tabla del Hall; lo demás, proporcional), Predelay 2, 2nd Predelay y los dos Cross Predelay
+  (recorrido según el esquema del manual; se supone que no cruzan, como en el Hall).
+- La tabla de ecos cambia de filas según el tipo. Con los 100 de fábrica suenan 64: 28 Hall, 14 Room y 22 Plate.
 
 ## Versión 0.3.0 (18/12/2026, noche): Room y ecualizador de antes
 - **Room** usa la misma arquitectura que Hall (cuatro líneas con seis salidas, cadena de difusores) con tiempos más cortos. Sacado de dos tomas del usuario
@@ -51,9 +60,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. Siguiente: **Plate** (22 presets). Hay toma de Gold-foil plate (3) con sus valores. Opcionales: tomas "limpias" de Plate y Gate (caja sola: Predelay 1 al mínimo y al 100 %, demás ecos a 0,
-   Rotate High y Presence a 1, graves a 0 dB, Size y Spread a 1, Reverb Time 2 s, sin efectos).
-2. Gate (toma del 4), Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono.
+1. **Gate** (hay toma del 4). 2. Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono.
 3. Efectos de antes y después. 4. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 

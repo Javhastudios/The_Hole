@@ -3,8 +3,19 @@ using namespace juce;
 static String u8 (const char* s) { return String::fromUTF8 (s); }
 static const Colour cL = theme::acc, cR = theme::accSoft;
 
-static const char* const rowName[8] { "Reverb Level", "Predelay 1", "Predelay 2", "Cross Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref." };
-static const char* const rowInfo[8] { "entrada a todo", "a la cola", "a la cola", "a la cola (no cruza)", "directo a la salida", "directo a la salida", "pasa por Spread", "desde el otro lado, directo" };
+// Filas de la tabla, por el orden del panel de la R7. tap -1: Reverb Level
+struct Row { int tap; const char* name; const char* info; };
+static const std::vector<Row>& rows (int algorithm)
+{
+    using namespace hole;
+    static const std::vector<Row> hall { { -1, "Reverb Level", "entrada a todo" }, { pre1, "Predelay 1", "a la cola" }, { pre2, "Predelay 2", "a la cola" }, { crossPre, "Cross Predelay", "a la cola (no cruza)" },
+        { er1, "Early Ref. 1", "directo a la salida" }, { er2, "Early Ref. 2", "directo a la salida" }, { er2nd, "2nd Early Ref.", "pasa por Spread" }, { crossEr, "Cross Early Ref.", "desde el otro lado, directo" } };
+    static const std::vector<Row> plate { { -1, "Reverb Level", "entrada a todo" }, { pre1, "Predelay 1", "por Spread, a la cola" }, { pre2, "Predelay 2", "por Spread, a la cola" }, { pre2nd, "2nd Predelay", "directo a la cola" },
+        { crossPre, "Cross Predelay", "por Spread, a la cola" }, { crossPre2, "2nd Cross Pre.", "directo a la cola" }, { er1, "Early Ref. 1", "directo a la salida" }, { er2, "Early Ref. 2", "directo a la salida" },
+        { er3, "Early Ref. 3", "directo a la salida" }, { er2nd, "2nd Early Ref.", "pasa por Spread" }, { crossEr, "Cross Early Ref.", "directo (no cruza)" } };
+    return algorithm == algPlate ? plate : hall;
+}
+static int rowStep (int algorithm) { return 264 / (int) rows (algorithm).size(); }
 
 // ───────── mapa de ecos ─────────
 void EchoMap::paint (Graphics& g)
@@ -13,7 +24,7 @@ void EchoMap::paint (Graphics& g)
     g.setColour (theme::scope); g.fillRoundedRectangle (r, 8);
     const auto p = proc.current();
     float maxMs = 120;
-    for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) if (p.tap[t][s].level != 0) maxMs = jmax (maxMs, p.tap[t][s].words * p.timeScale * 0.025f * 1.15f);
+    for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) if (hole::tapExists (p.algorithm, t) && p.tap[t][s].level != 0) maxMs = jmax (maxMs, p.tap[t][s].words * p.timeScale * 0.025f * 1.15f);
     maxMs = jmax (maxMs, 250.0f);
     auto a = r.reduced (16, 12); a.removeFromLeft (14);
     const float mid = a.getCentreY(), h = a.getHeight() * 0.5f - 12;
@@ -33,9 +44,9 @@ void EchoMap::paint (Graphics& g)
     {
         const Colour c = s ? cR : cL; const float dir = s ? 1.0f : -1.0f;
         auto stem = [&] (float ms, float lev, float thick, Colour col) { if (std::abs (lev) < 0.002f || ms > maxMs) return; const float y = mid + dir * h * jlimit (0.04f, 1.0f, std::sqrt (std::abs (lev))); g.setColour (col); g.drawLine (X (ms), mid, X (ms), y, thick); };
-        for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre })
-            for (int k = 0; k < 12; ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) O[(size_t) s][(size_t) k] * 0.025f, p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (0.45f));
-        for (int t : { (int) hole::er1, (int) hole::er2, (int) hole::er2nd, (int) hole::crossEr })
+        for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre, (int) hole::pre2nd, (int) hole::crossPre2 }) if (hole::tapExists (p.algorithm, t))
+            for (size_t k = 0; k < O[(size_t) s].size(); ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) O[(size_t) s][k] * 0.025f, p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (0.45f));
+        for (int t : { (int) hole::er1, (int) hole::er2, (int) hole::er3, (int) hole::er2nd, (int) hole::crossEr }) if (hole::tapExists (p.algorithm, t))
         {
             const auto& q = p.tap[t][s]; const float ms = q.words * p.timeScale * 0.025f;
             stem (ms, q.level, 3.0f, c);
@@ -105,10 +116,10 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     pair (0, 1); for (int t = 0; t < hole::numTaps; ++t) for (int k = 0; k < 2; ++k) pair (2 + t * 4 + k, 2 + t * 4 + 2 + k);
     link.setOn ((bool) proc.apvts.state.getProperty ("link", true));
     link.onClick = [this] { link.setOn (! link.isOn()); proc.apvts.state.setProperty ("link", link.isOn(), nullptr); };
-eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
-    for (auto* b : { &hallBtn, &roomBtn, &preTab, &postTab }) panel.addAndMakeVisible (b);
+    eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
+    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &preTab, &postTab }) panel.addAndMakeVisible (b);
     auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
-    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); };
+    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); };
     auto tab = [this] (bool p) { showPre = p; for (auto* k : eq) k->setVisible (! p); for (auto* k : pre) k->setVisible (p); };
     preTab.onClick = [tab] { tab (true); }; postTab.onClick = [tab] { tab (false); };
     sysexBtn.onClick = [this] { openSysex(); };
@@ -123,17 +134,11 @@ eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
 
     const int b = 12; int y = 64;
     map.setBounds (b, y, W - 2 * b, 178);
-    presets.setBounds (330, 18, 300, 30); sysexBtn.setBounds (640, 18, 120, 30); note.setBounds (770, 18, W - 782, 30);
+    presets.setBounds (388, 18, 290, 30); sysexBtn.setBounds (688, 18, 112, 30); note.setBounds (806, 18, W - 816, 30);
     link.setBounds (470, 254, 130, 26);
-    const int tx = 250, rowH = 30, ty = 306;
-    for (int r0 = 0; r0 < 8; ++r0) for (int s = 0; s < 2; ++s)
-    {
-        const int x = tx + s * 178, yy = ty + r0 * (rowH + 3);
-        if (r0 == 0) nums[s]->setBounds (x + 88, yy, 80, rowH - 2);
-        else for (int k = 0; k < 2; ++k) nums[2 + (r0 - 1) * 4 + s * 2 + k]->setBounds (x + k * 88, yy, k ? 80 : 84, rowH - 2);
-    }
+    arrange();
     for (int i = 0; i < main.size(); ++i) main[i]->setBounds (640 + (i % 4) * 126, 290 + (i / 4) * 138, 122, 126);
-    hallBtn.setBounds (172, 18, 66, 30); roomBtn.setBounds (242, 18, 66, 30);
+    hallBtn.setBounds (172, 18, 66, 30); roomBtn.setBounds (242, 18, 66, 30); plateBtn.setBounds (312, 18, 66, 30);
     eqBtn.setBounds (24, 590, 80, 30); preTab.setBounds (24, 630, 80, 28); postTab.setBounds (24, 664, 80, 28);
     for (int i = 0; i < eq.size(); ++i) for (auto* k : { eq[i], pre[i] }) k->setBounds (112 + i * 109, 590, 106, 116);
     for (int i = 0; i < 2; ++i) out[i]->setBounds (904 + i * 120, 590, 116, 116);
@@ -142,6 +147,26 @@ eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
     setSize (W, H); startTimerHz (30);
 }
 HoleEditor::~HoleEditor() { setLookAndFeel (nullptr); }
+
+void HoleEditor::arrange()
+{
+    const int a = roundToInt (proc.apvts.getRawParameterValue ("algo")->load()); if (a == shownAlgo) return;
+    shownAlgo = a; const int step = rowStep (a), h = step - (step > 28 ? 5 : 2);
+    for (int i = 2; i < nums.size(); ++i) nums[i]->setVisible (hole::tapExists (a, (i - 2) / 4));
+    int y = 306;
+    for (auto& r : rows (a))
+    {
+        for (int s = 0; s < 2; ++s)
+        {
+            const int x = 250 + s * 178;
+            if (r.tap < 0) nums[s]->setBounds (x + 88, y, 80, h);
+            else for (int k = 0; k < 2; ++k) nums[2 + r.tap * 4 + s * 2 + k]->setBounds (x + k * 88, y, k ? 80 : 84, h);
+        }
+        y += step;
+    }
+    for (auto* k : main) if (k->slider.getName().startsWith ("bass")) k->setVisible (a != hole::algPlate);     // el Plate de la R7 no los tiene
+    panel.repaint();
+}
 
 void HoleEditor::flip (const String& id) { auto* q = proc.apvts.getParameter (id); q->beginChangeGesture(); q->setValueNotifyingHost (q->getValue() > 0.5f ? 0.0f : 1.0f); q->endChangeGesture(); }
 
@@ -178,8 +203,8 @@ void HoleEditor::timerCallback()
 {
     map.repaint();
     auto raw = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load() > 0.5f; };
-    const bool eOn = raw ("eq"), pOn = raw ("pre"), room = raw ("algo");
-    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (! room); roomBtn.setOn (room); preTab.setOn (showPre); postTab.setOn (! showPre);
+    const bool eOn = raw ("eq"), pOn = raw ("pre"); arrange();
+    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (shownAlgo == hole::algHall); roomBtn.setOn (shownAlgo == hole::algRoom); plateBtn.setOn (shownAlgo == hole::algPlate); preTab.setOn (showPre); postTab.setOn (! showPre);
     preTab.dot = postTab.dot = true; preTab.dotOn = pOn; postTab.dotOn = eOn;
     for (auto* k : eq) k->setAlpha (eOn ? 1.0f : 0.4f);
     for (auto* k : pre) k->setAlpha (pOn ? 1.0f : 0.4f);
@@ -202,11 +227,12 @@ void HoleEditor::paintPanel (Graphics& g)
     {
         g.setColour (s ? cR : cL); g.drawText (String (s ? "R" : "L") + "  tiempo", 250 + s * 178, 284, 84, 18, Justification::centred); g.drawText ("nivel", 338 + s * 178, 284, 80, 18, Justification::centred);
     }
-    for (int r = 0; r < 8; ++r)
+    const int step = rowStep (shownAlgo), rh = step - (step > 28 ? 5 : 2); int y = 306 - step;
+    for (auto& r : rows (shownAlgo))
     {
-        const int y = 306 + r * 33;
-        g.setColour (theme::ink); g.setFont (theme::font (13.0f)); g.drawText (rowName[r], 24, y, 110, 28, Justification::centredLeft);
-        g.setColour (theme::mute); g.setFont (theme::font (11.0f)); g.drawText (rowInfo[r], 120, y, 128, 28, Justification::centredLeft);
+        y += step;
+        g.setColour (theme::ink); g.setFont (theme::font (13.0f)); g.drawText (r.name, 24, y, 110, rh, Justification::centredLeft);
+        g.setColour (theme::mute); g.setFont (theme::font (11.0f)); g.drawText (r.info, 126, y, 122, rh, Justification::centredLeft);
     }
 }
 void HoleEditor::resized() { panel.setTransform (AffineTransform::scale ((float) getWidth() / W)); }
