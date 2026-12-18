@@ -6,6 +6,14 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.1.1 (18/12/2026): Size, Spread y Presence medidos
+Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era en realidad Size 1,5; la buena de 0,5 es la `_03`):
+- **Size y Spread tienen una tabla de tiempos por valor**, no una escala: 0,5 equivale a ×0,65 y 1,5 a ×1,53. Exactas las de 0,5, 1,0 y 1,5 (`Hall.h`);
+  en los valores intermedios se calcula (9 % por cada 0,1, al número primo más cercano), sin medir.
+- **Size cambia también la duración real:** lo que se pierde en cada vuelta es fijo. Reverb Time 3 s: a Size 0,5 dura 1,95 s; a 1,5, 4,57 s.
+- **Presence:** un polo simple, confirmado a 0,5 y 0,8.
+- Error frente a las tomas: entre −28,8 y −29,7 dB en las cinco, con tono plano (±0,2 dB de 40 Hz a 8 kHz).
+
 ## Versión 0.1.0: algoritmo Hall
 - **Motor** (`Source/dsp`, sin JUCE): trabaja a 40 kHz como la máquina, dentro de proyectos a cualquier frecuencia. El original sale sin retraso;
   la reverb lleva los 2,807 ms fijos medidos en la R7. Tiempos exactos a la muestra (1 palabra = 0,025 ms).
@@ -18,15 +26,15 @@
   El archivo no se guarda con el proyecto: solo los ajustes del preset elegido. No subir aquí presets de Sony ni de terceros.
 
 ## Provisional, por confirmar con tomas nuevas
-- **Size y Spread:** se supone que escalan todos los tiempos de su caja. Sin comprobar. Las tomas son a 1,0.
-- **Presence:** un polo simple; encaja con Standard Large y Classical a 0,8 (valor deducido, no leído en la máquina).
+- **Size y Spread entre 0,6-0,9 y 1,1-1,4:** calculados, sin medir.
 - **Rotate Bass:** escala sacada de tres puntos (+0,6 y unos +2,3 dB). Valores negativos o altos, sin comprobar.
 - **Pesos de las seis salidas de cada línea:** medidos a 2,0–2,35 s y a 3,0 s; en medio se interpola y fuera se mantienen.
 - **Cross Predelay y Cross Early Ref.:** según el diagrama del manual; sin medir. El ajuste de cada lado es lo que le llega desde el otro.
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. Tomas pedidas al usuario desde Standard Large Hall: Size 0,5 y 1,5; Spread 0,5 y 1,5; Presence 0,5.
+1. Tomas "limpias" pedidas al usuario, una de Plate, otra de Room y otra de Gate (caja sola: Predelay 1 al mínimo y al 100 %, demás ecos a 0,
+   Rotate High y Presence a 1, graves a 0 dB, Size y Spread a 1, Reverb Time 2 s, sin efectos).
 2. Room (¿Recital Hall?), Plate, Gate, Early Reflection, Delay 1 y 2. Hay tomas de varios.
 3. Efectos de antes y después. 4. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.

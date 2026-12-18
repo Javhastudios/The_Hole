@@ -27,14 +27,14 @@ void EchoMap::paint (Graphics& g)
     }
     g.setColour (theme::line); g.drawHorizontalLine ((int) mid, a.getX(), a.getRight());
     // primeros ecos de la cola, en tenue
-    static constexpr int O[2][12] { { 787, 1847, 2731, 3881, 5167, 6163, 1109, 2281, 3163, 4523, 5827, 6779 }, { 691, 1637, 3169, 4391, 5437, 6691, 1213, 2521, 4075, 5119, 6367, 7349 } };
+    const auto O = hole::Hall::firstEchoes (p.size);
     float w[6]; hole::Hall::tapWeights (p.time, w);
     for (int s = 0; s < 2; ++s)
     {
         const Colour c = s ? cR : cL; const float dir = s ? 1.0f : -1.0f;
         auto stem = [&] (float ms, float lev, float thick, Colour col) { if (std::abs (lev) < 0.002f || ms > maxMs) return; const float y = mid + dir * h * jlimit (0.04f, 1.0f, std::sqrt (std::abs (lev))); g.setColour (col); g.drawLine (X (ms), mid, X (ms), y, thick); };
         for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre })
-            for (int k = 0; k < 12; ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + O[s][k] * p.size * 0.025f, p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (0.45f));
+            for (int k = 0; k < 12; ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) O[(size_t) s][(size_t) k] * 0.025f, p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (0.45f));
         for (int t : { (int) hole::er1, (int) hole::er2, (int) hole::er2nd, (int) hole::crossEr })
         {
             const auto& q = p.tap[t][s]; const float ms = q.words * p.timeScale * 0.025f;

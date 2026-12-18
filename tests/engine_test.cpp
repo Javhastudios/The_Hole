@@ -38,6 +38,12 @@ int main()
         const double m = -60 * (b - a) / (10 * std::log10 (energy (l, 48000, b, b + 0.4) / energy (l, 48000, a, a + 0.4)));
         check (std::abs (m / T - 1) < 0.15, "duracion como el mando", m);
     }
+    for (auto [size, want] : { std::pair<float, double> { 0.5f, 1.95 }, { 1.5f, 4.57 } })
+    {   // en la R7, Size cambia tambien lo que dura: medido con Reverb Time a 3 s
+        Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.size = size; p.rotateBassDb = 0; p.rotateHigh = 1; p.presence = 1; r.hall.setNow (p);
+        V l, d; ir (r, 48000, false, 3.2, l, d); const double m = -60 * 1.6 / (10 * std::log10 (energy (l, 48000, 2.2, 3.1) / energy (l, 48000, 0.6, 1.5)));
+        check (std::abs (m / want - 1) < 0.08, "duracion segun Size", m);
+    }
     {   // extremos: nunca se descontrola ni da NaN
         Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.time = 99; p.rotateBassDb = 6; p.size = 1.5f; p.spread = 1.5f;
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) p.tap[t][s] = { 32767, 1 };

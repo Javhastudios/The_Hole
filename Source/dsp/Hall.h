@@ -75,7 +75,7 @@ public:
     }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; geometry (g0, p); g1 = g0; fade = 1; pending = false; levels (1); coefs(); }
+    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
     void set (const HallParams& p) { target = p; pending = true; }
 
@@ -150,6 +150,14 @@ public:
         for (int k = 0; k < 6; ++k) w[k] = 0.3687f * (a[k] + m * (b[k] - a[k])) * (k & 1 ? -1.0f : 1.0f);
     }
 
+    // primeros ecos de la cola por lado (para el dibujo): seis de una linea y seis de la otra
+    static std::array<std::array<int, 12>, 2> firstEchoes (float size)
+    {
+        HallParams p; p.size = size; Geometry g; geometry (g, p); std::array<std::array<int, 12>, 2> o {};
+        for (size_t i = 0; i < 4; ++i) for (size_t k = 0; k < 6; ++k) o[i >> 1][(i & 1) * 6 + k] = g.out[i][k];
+        return o;
+    }
+
     static constexpr int kMaxWords = 32767;
 
 private:
@@ -163,16 +171,36 @@ private:
     };
     struct Geometry { int tap[numTaps][2], out[4][6], len[4], ap[2][2][3]; };
 
+    static bool isPrime (int n) { if (n < 4) return n > 1; if (n % 2 == 0) return false; for (int k = 3; k * k <= n; k += 2) if (n % k == 0) return false; return true; }
+    // La R7 tiene una tabla de tiempos por cada valor de Size y Spread. Medidas las de 0,5, 1,0 y 1,5; en medio se calcula
+    // (cada paso de 0,1 es un 9 % mas) y se busca el numero primo mas cercano.
+    static int between (const int* v, float knob)
+    {
+        const float k = std::clamp (std::round (knob * 10.0f) - 5.0f, 0.0f, 10.0f);   // 0..10
+        if (k == 0) return v[0];
+        if (k == 5) return v[1];
+        if (k == 10) return v[2];
+        const int lo = k < 5 ? 0 : 1; const double u = (k - 5 * lo) / 5.0;
+        const int n = (int) std::floor (std::exp (std::log (v[lo]) + u * (std::log (v[lo + 1]) - std::log (v[lo]))) + 0.5);
+        for (int d = 0; d < 60; ++d) { if (isPrime (n - d)) return n - d; if (isPrime (n + d)) return n + d; }
+        return n;
+    }
     static void geometry (Geometry& g, const HallParams& p)
     {
-        static constexpr int O[4][6] { { 787, 1847, 2731, 3881, 5167, 6163 }, { 1109, 2281, 3163, 4523, 5827, 6779 },
-                                       { 691, 1637, 3169, 4391, 5437, 6691 }, { 1213, 2521, 4075, 5119, 6367, 7349 } };
-        static constexpr int L[4] { 7129, 7219, 7393, 7283 };
-        static constexpr int A[2][2][3] { { { 547, 947, 1559 }, { 677, 1031, 1471 } }, { { 557, 953, 1553 }, { 673, 1021, 1481 } } };
+        // lineas LA, LB, RA, RB; seis salidas de cada una, a Size 0,5 / 1,0 / 1,5
+        static constexpr int O[4][6][3] {
+            { { 509, 787, 1201 }, { 1201, 1847, 2819 }, { 1777, 2731, 4159 }, { 2521, 3881, 5923 }, { 3359, 5167, 7867 }, { 4007, 6163, 9397 } },
+            { { 719, 1109, 1693 }, { 1483, 2281, 2955 }, { 2053, 3163, 4817 }, { 2953, 4523, 6917 }, { 3793, 5827, 8887 }, { 4409, 6779, 10331 } },
+            { { 449, 691, 1061 }, { 1063, 1637, 2503 }, { 2063, 3169, 4831 }, { 2857, 4391, 6701 }, { 3533, 5437, 8291 }, { 4349, 6691, 10211 } },
+            { { 787, 1213, 1847 }, { 1637, 2521, 3851 }, { 2647, 4075, 6211 }, { 3331, 5119, 7817 }, { 4139, 6367, 9719 }, { 4783, 7349, 11197 } } };
+        static constexpr int L[4][3] { { 4637, 7129, 10867 }, { 4691, 7219, 11003 }, { 4799, 7393, 11257 }, { 4723, 7283, 11087 } };
+        static constexpr int A[2][2][3][3] {
+            { { { 359, 547, 839 }, { 617, 947, 1447 }, { 1013, 1559, 2377 } }, { { 433, 677, 1017 }, { 673, 1031, 1567 }, { 953, 1471, 2267 } } },
+            { { { 353, 557, 853 }, { 613, 953, 1439 }, { 1009, 1553, 2371 } }, { { 439, 673, 1031 }, { 661, 1021, 1559 }, { 967, 1481, 2251 } } } };
         auto r = [] (double v, int hi) { return std::clamp ((int) std::floor (v + 0.5), 1, hi); };
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) g.tap[t][s] = r (p.tap[t][s].words * (double) p.timeScale, 2 * kMaxWords);
-        for (int i = 0; i < 4; ++i) { for (int k = 0; k < 6; ++k) g.out[i][k] = r (O[i][k] * (double) p.size, 32000); g.len[i] = r (L[i] * (double) p.size, 32000); }
-        for (int s = 0; s < 2; ++s) for (int c = 0; c < 2; ++c) for (int k = 0; k < 3; ++k) g.ap[s][c][k] = r (A[s][c][k] * (double) p.spread, 8000);
+        for (int i = 0; i < 4; ++i) { for (int k = 0; k < 6; ++k) g.out[i][k] = between (O[i][k], p.size); g.len[i] = between (L[i], p.size); }
+        for (int s = 0; s < 2; ++s) for (int c = 0; c < 2; ++c) for (int k = 0; k < 3; ++k) g.ap[s][c][k] = between (A[s][c][k], p.spread);
     }
 
     // Lectura con fundido entre la geometria vieja y la nueva. adj: 1 si la muestra actual aun no esta en la linea
@@ -201,7 +229,7 @@ private:
         levels (k);
         auto go = [] (float& a, float b) { const float d = b - a; if (std::abs (d) < 1e-6f * (1 + std::abs (b))) { const bool c = a != b; a = b; return c; } a += 0.04f * d; return true; };
         bool c = go (now.time, target.time);
-        c |= go (now.size, target.size); c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
+        c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
         c |= go (now.eq.bassHz, target.eq.bassHz); c |= go (now.eq.bassDb, target.eq.bassDb); c |= go (now.eq.midHz, target.eq.midHz);
         c |= go (now.eq.midDb, target.eq.midDb); c |= go (now.eq.midQ, target.eq.midQ); c |= go (now.eq.trebleHz, target.eq.trebleHz); c |= go (now.eq.trebleDb, target.eq.trebleDb);
@@ -212,6 +240,7 @@ private:
     void coefs()
     {
         tapWeights (now.time, weight);
+        // Lo que se pierde por vuelta no depende de Size: con Size menor las vueltas son mas cortas y la cola dura menos (medido)
         static constexpr double L[4] { 7129, 7219, 7393, 7283 };
         // Escala del mando (dB y Hz del panel) a lo medido en los tres halls
         const double D = 0.785 * now.rotateBassDb, hz = 0.725 * now.rotateBassHz, m = std::abs (D);
@@ -219,7 +248,7 @@ private:
         const double lift = std::max (c + D, c);          // lo maximo que sube en una vuelta
         for (int i = 0; i < 4; ++i)
         {
-            double db = -60.0 * L[i] * now.size / 40000 / now.time;
+            double db = -60.0 * L[i] / 40000 / now.time;
             if (db + lift > -0.02) db = -0.02 - lift;      // nunca deja de apagarse
             fb[i] = (float) std::pow (10.0, db / 20);
             const float z = shelf[i].z; shelf[i].lowShelf (hz, D, std::pow (10.0, c / 20)); shelf[i].z = z;
