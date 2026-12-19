@@ -66,7 +66,42 @@ int main()
         const double m = -60 * (b - a) / (10 * std::log10 (energy (l, 48000, b, b + 0.5) / energy (l, 48000, a, a + 0.5)));
         check (std::abs (m / T - 1) < 0.15, "Plate: duracion como el mando", m);
     }
-    for (int alg : { (int) algHall, (int) algPlate })
+    {   // Gate: lista fija de ecos, corte en el Gate Time, centro por los dos lados y Early Ref. directa
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algGate; p.gate.release = 10; p.gate.center[0] = p.gate.center[1] = 0;
+        for (int s = 0; s < 2; ++s) p.tap[pre1][s] = { 400, 1 };
+        for (auto& v : p.gate.voice) v.words = 4800;
+        auto near = [] (const V& v, double ms) { float m = 0; for (int i = (int) (ms * 48) - 2; i < (int) (ms * 48) + 4; ++i) m = std::max (m, std::abs (v[(size_t) i])); return (double) m; };
+        r.hall.setNow (p); V l, d; ir (r, 48000, false, 1, l, d);
+        check (near (l, 401 / 40.0 + 2.807) > 0.03 && energy (l, 48000, 0, 401 / 40000.0 + 0.0025) < 1e-4 * energy (l, 48000, 0, 1), "Gate: empieza en su sitio", near (l, 401 / 40.0 + 2.807));
+        check (energy (l, 48000, 0.25, 1) < 1e-4 * energy (l, 48000, 0, 0.2) && energy (l, 48000, 0.11, 0.14) > 0.05 * energy (l, 48000, 0, 0.2), "Gate: se mantiene y corta", energy (l, 48000, 0.2, 1));
+        check (energy (d, 48000, 0, 1) < 1e-12, "Gate: sin centro no cruza", energy (d, 48000, 0, 1));
+        p.gate.center[0] = p.gate.center[1] = 1; p.tap[crossPre][0] = { 100, 1 }; r.hall.setNow (p); ir (r, 48000, false, 1, l, d);
+        check (energy (d, 48000, 0, 1) > 1e-3, "Gate: el centro sale por el otro lado", energy (d, 48000, 0, 1));
+        for (auto& v : p.gate.voice) { v.form = envExp2; v.seconds = 0.12f; v.reverse = true; } r.hall.setNow (p); ir (r, 48000, false, 1, l, d);
+        check (energy (l, 48000, 0.08, 0.14) > 20 * energy (l, 48000, 0, 0.07), "Gate: al reves, crece", energy (l, 48000, 0.08, 0.14) / energy (l, 48000, 0, 0.07));
+        HallParams a; a.algorithm = algGate; a.size = 1; a.gate.voice[0].words = 4800; const auto e = Hall::gateEchoes (a, 0);
+        check (e.size() == 19 && e[1].words == 313 && e[17].words == 3944 && e[18].words == 4800 && e[1].gain < 0 && e[18].gain > 0, "Gate: los ecos de la tabla", (double) e.size());
+    }
+    for (int alg : { (int) algHall, (int) algRoom, (int) algPlate, (int) algGate })
+    {   // mutes: Reflexiones + Cola = todo; los dos a la vez, silencio
+        HallParams p; p.algorithm = alg; p.time = 1; p.gate.center[0] = p.gate.center[1] = 0.5f;
+        for (int s = 0; s < 2; ++s) { p.tap[pre1][s] = { 900, 0.8f }; p.tap[er1][s] = { 300, 0.5f }; p.tap[crossPre][s] = { 500, 0.3f }; if (alg != algGate) p.tap[er2nd][s] = { 350, 0.6f }; }
+        V x[4], y[4]; for (int k = 0; k < 4; ++k) { Reverb r; r.prepare (48000); p.muteEarly = (k & 1) != 0; p.muteTail = (k & 2) != 0; r.hall.setNow (p); ir (r, 48000, false, 1, x[k], y[k]); }
+        double e = 0; for (size_t i = 0; i < x[0].size(); ++i) e = std::max (e, (double) std::abs (x[0][i] - x[1][i] - x[2][i]));
+        check (e < 1e-6 && energy (x[3], 48000, 0, 1) == 0 && energy (x[1], 48000, 0, 1) > 1e-4 && energy (x[2], 48000, 0, 1) > 1e-4, "mutes: cada uno calla solo lo suyo", e);
+    }
+    {   // pulsar los mutes con un tono: sin chasquidos, y la cola vuelve donde iba
+        Reverb r; r.prepare (48000); auto p = factoryHalls()[0].p; r.hall.setNow (p); V a (48), l (48), d (48); double ph = 0, worst = 0, base = 0; float z = 0, z2 = 0;
+        for (int k = 0; k < 4000; ++k)
+        {
+            for (auto& v : a) { v = (float) (0.3 * std::sin (ph)); ph += 2 * 3.14159265 * 200 / 48000; }
+            if (k > 2000 && k % 100 == 0) { p.muteEarly = k % 200 == 0; p.muteTail = k % 300 == 0; r.hall.set (p); }
+            r.process (a.data(), a.data(), l.data(), d.data(), 48);
+            for (float v : l) { const double c = std::abs (v - 2 * z + z2); (k > 2000 ? worst : base) = std::max (k > 2000 ? worst : base, c); z2 = z; z = v; }
+        }
+        check (worst < base * 6, "sin chasquidos al pulsar los mutes", worst / base);
+    }
+    for (int alg : { (int) algHall, (int) algPlate, (int) algGate })
     {   // extremos: nunca se descontrola ni da NaN
         Reverb r; r.prepare (48000); auto p = factoryHalls()[1].p; p.algorithm = alg; p.time = 99; p.rotateBassDb = 6; p.size = 1.5f; p.spread = 1.5f;
         for (int t = 0; t < numTaps; ++t) for (int s = 0; s < 2; ++s) p.tap[t][s] = { 32767, 1 };
@@ -74,7 +109,7 @@ int main()
         for (int k = 0; k < 12000; ++k)
         {
             for (auto& v : a) { s = s * 1664525u + 1013904223u; v = k < 100 ? (float) ((int) s / 2147483648.0 * 0.1) : 0; }
-            if (k % 40 == 0 && k < 2000) { p.algorithm = k % 200 == 0 ? (int) algRoom : k % 120 == 0 ? (int) algPlate : alg; p.size = k % 80 ? 0.5f : 1.5f; p.spread = k % 120 ? 2.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
+            if (k % 40 == 0 && k < 2000) { p.algorithm = k % 200 == 0 ? (int) algRoom : k % 120 == 0 ? (int) algPlate : k % 280 == 40 ? (int) algGate : alg; p.gate.voice[1].words = 1 + k * 8; p.gate.release = k % 80 ? 5.f : 100.f; p.size = k % 80 ? 0.5f : 2.5f; p.spread = k % 120 ? 2.5f : 0.5f; p.tap[pre1][0].words = 1 + k * 10; p.rotateBassDb = k % 160 ? 6.f : -12.f; r.hall.set (p); }
             r.process (a.data(), a.data(), l.data(), d.data(), 480); double m = 0; for (float v : l) { if (! std::isfinite (v)) m = 1e9; m = std::max (m, (double) std::abs (v)); }
             if (k > 3000 && k < 3600) first = std::max (first, m);
             if (k > 11400) last = std::max (last, m);

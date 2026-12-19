@@ -59,9 +59,13 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
-    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
+    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
     juce::OwnedArray<Knob> main, eq, pre, out;
-    juce::OwnedArray<Number> nums;     // reverb level y los 10 ecos (Hall y Room usan 7)
+    juce::OwnedArray<Number> nums;     // reverb level, los 10 ecos (Hall y Room usan 7, Gate 4) y el nivel del centro del Gate
+    juce::OwnedArray<Number> gateNums; // Gate: tiempo y envolvente de cada voz
+    juce::OwnedArray<juce::ComboBox> gateForm;
+    juce::OwnedArray<Pill> gateDir;
+    juce::OwnedArray<juce::AudioProcessorValueTreeState::ComboBoxAttachment> gateAtt;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
     bool linking = false, showPre = false;

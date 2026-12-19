@@ -41,31 +41,42 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     constexpr size_t tail = 50, eqSize = 16;
     if (n < 98 || d[1] > 13 || d[2] > 6 || d[3] > 7) return false;
     out.algorithm = d[1]; out.name = cleanName (d + n - tail + 2, 46);
-    const bool room = d[1] == 2, plate = d[1] == 3;
-    const size_t size = plate ? 0x60 : 0x4A;
-    out.ready = d[1] >= 1 && d[1] <= 3 && n >= 48 + size + tail;   // Hall, Room y Plate
+    const bool room = d[1] == 2, plate = d[1] == 3, gate = d[1] == 4;
+    const size_t size = plate ? 0x60 : gate ? 0x44 : 0x4A;
+    out.ready = d[1] >= 1 && d[1] <= 4 && n >= 48 + size + tail;   // Hall, Room, Plate y Gate
     if (! out.ready) return true;
     const uint8_t* r = d + n - tail - size;
     auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
     auto level = [&] (int at) { const int v = word (r + at); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); };
-    hole::HallParams p; p.algorithm = plate ? hole::algPlate : room ? hole::algRoom : hole::algHall;
+    hole::HallParams p; p.algorithm = gate ? hole::algGate : plate ? hole::algPlate : room ? hole::algRoom : hole::algHall;
     // orden en la maquina. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
-    const std::vector<int> order = plate ? std::vector<int> { hole::pre1, hole::pre2, hole::pre2nd, hole::crossPre, hole::crossPre2, hole::er1, hole::er2, hole::er3, hole::er2nd, hole::crossEr }
+    const std::vector<int> order = gate ? std::vector<int> { hole::pre1, hole::pre2, hole::crossPre, hole::er1 } : plate ? std::vector<int> { hole::pre1, hole::pre2, hole::pre2nd, hole::crossPre, hole::crossPre2, hole::er1, hole::er2, hole::er3, hole::er2nd, hole::crossEr }
                                          : std::vector<int> { hole::pre1, hole::pre2, hole::crossPre, hole::er1, hole::er2, hole::er2nd, hole::crossEr };
+    const int first = gate ? 0x20 : 0x0A;
     for (int s = 0; s < 2; ++s)
     {
         p.reverbLevel[s] = level (4 + 2 * s);
         for (int k = 0; k < (int) order.size(); ++k)
-            p.tap[order[(size_t) k]][s] = { std::clamp (word (r + 0x0A + 8 * k + 2 * s), 1, 32767), level (0x0E + 8 * k + 2 * s) };
+            p.tap[order[(size_t) k]][s] = { std::clamp (word (r + first + 8 * k + 2 * s), 1, 32767), level (first + 4 + 8 * k + 2 * s) };
     }
-    const uint8_t* e2 = r + 0x0A + 8 * order.size();               // Presence, Rotate High y lo que sigue
-    p.time = std::clamp (seconds (word (r + 8)) * (room ? 0.4f : 1.0f), 0.12f, 99.0f);
+    const uint8_t* e2 = r + (size_t) first + 8 * order.size();     // Presence, Rotate High y lo que sigue
+    if (gate)
+    {
+        for (int i = 0; i < 3; ++i)                                // izquierda, derecha, centro
+        {
+            const int f = word (r + 0x0E + 2 * i);
+            p.gate.voice[i] = { std::clamp (word (r + 8 + 2 * i), 1, 16383), f & 3, (f & 0x8000) != 0, std::clamp (word (r + 0x14 + 2 * i), 1, 9999) * 0.01f };
+        }
+        for (int s = 0; s < 2; ++s) p.gate.center[s] = level (0x1A + 2 * s);
+        p.gate.release = (float) std::clamp (word (r + 0x1E), 1, 20) * 5.0f;
+    }
+    else p.time = std::clamp (seconds (word (r + 8)) * (room ? 0.4f : 1.0f), 0.12f, 99.0f);
     p.presence = std::clamp (word (e2) / 256.0f, 0.004f, 1.0f);
-    p.rotateHigh = std::clamp (word (e2 + 2) / 256.0f, 0.004f, 1.0f);
-    if (! plate) { p.rotateBassHz = std::clamp (hz (e2[4]), 25.0f, 6300.0f); p.rotateBassDb = std::clamp ((e2[5] - 120) / 10.0f, -12.0f, 6.0f); }
-    const uint8_t spreadRaw = e2[plate ? 4 : 6], sizeRaw = e2[plate ? 5 : 7];
-    const int zero = room ? 0 : 10;   // Hall y Plate: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
-    p.spread = std::clamp ((spreadRaw - zero) * 0.1f, 0.5f, room ? 2.5f : 1.5f); p.size = std::clamp ((sizeRaw - zero) * 0.1f, 0.5f, 1.5f);
+    if (! gate) p.rotateHigh = std::clamp (word (e2 + 2) / 256.0f, 0.004f, 1.0f);
+    if (! plate && ! gate) { p.rotateBassHz = std::clamp (hz (e2[4]), 25.0f, 6300.0f); p.rotateBassDb = std::clamp ((e2[5] - 120) / 10.0f, -12.0f, 6.0f); }
+    const uint8_t spreadRaw = e2[gate ? 2 : plate ? 4 : 6], sizeRaw = e2[gate ? 3 : plate ? 5 : 7];
+    const int zero = room || gate ? 0 : 10;   // Hall y Plate: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
+    p.spread = std::clamp ((spreadRaw - zero) * 0.1f, 0.5f, hole::maxSpread (p.algorithm)); p.size = std::clamp ((sizeRaw - zero) * 0.1f, 0.5f, hole::maxSize (p.algorithm));
     static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
     auto lev = [] (int v) { return (v - 120) / 10.0f; };
     auto stereoEq = [&] (const uint8_t* e) { return hole::EqParams { e[0] != 0, hz (e[2]), lev (e[4]), hz (e[10]), lev (e[12]), q[e[14] & 7], hz (e[6]), lev (e[8]) }; };

@@ -5,7 +5,7 @@ using namespace juce;
 static String u8 (const char* s) { return String::fromUTF8 (s); }
 static String comma (double v, int dec) { return String (v, dec).replaceCharacter ('.', ','); }
 static double parse (const String& t) { return t.replaceCharacter (',', '.').retainCharacters ("-0123456789.").getDoubleValue(); }
-static const char* const tapNames[hole::numTaps] { "Predelay 1", "Predelay 2", "Cross Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref.", "Early Ref. 3", "2nd Predelay", "2nd Cross Predelay" };
+static const char* const tapNames[hole::numTaps] { "Predelay 1", "Predelay 2", "Cross/Center Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref.", "Early Ref. 3", "2nd Predelay", "2nd Cross Predelay" };
 
 AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
 {
@@ -41,7 +41,7 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     add ("basshz", "Rotate Bass Freq", logR (25, 6300, 1), init.rotateBassHz, hzT, hzF);
     add ("bassdb", "Rotate Bass Level", lin (-12, 6, 0.1f), init.rotateBassDb, db);
     add ("spread", "Spread", lin (0.5f, 2.5f, 0.1f), 1, k2);
-    add ("size", "Size", lin (0.5f, 1.5f, 0.1f), 1, k2);
+    add ("size", "Size", lin (0.5f, 2.5f, 0.1f), 1, k2);
     for (int t = 0; t < hole::numTaps; ++t)
         for (int s = 0; s < 2; ++s)
         {
@@ -49,7 +49,20 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
             add (tapId (t, s, false), n + "Time", words, (float) init.tap[t][s].words * 0.025f, ms);
             add (tapId (t, s, true), n + "Level", lin (-100, 100, 0.1f), init.tap[t][s].level * 100, pct);
         }
-    l.add (std::make_unique<AudioParameterChoice> (ParameterID ("algo", 1), "Tipo", StringArray { "Hall", "Room", "Plate" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID ("algo", 1), "Tipo", StringArray { "Hall", "Room", "Plate", "Gate" }, 0));
+    static const char* const voiceNames[3] { "L", "R", "Center" };
+    for (int v = 0; v < 3; ++v)
+    {
+        const String n = String (" ") + voiceNames[v];
+        add (gateId (v, 't'), "Gate Time" + n, NormalisableRange<float> (0.025f, 409.575f, 0.025f, 0.5f), 120, ms);
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID (gateId (v, 'f'), 1), "Envelope Form" + n, StringArray { "Linear 1", "Linear 2", "Exp. 1", "Exp. 2" }, 1));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID (gateId (v, 'd'), 1), "Envelope Reverse" + n, false));
+        add (gateId (v, 'e'), "Envelope Time" + n, logR (0.01f, 99.99f, 0.01f), 99.99f, [] (float x) { return comma (x, 2) + " s"; });
+    }
+    for (int s = 0; s < 2; ++s) add (s ? "gor" : "gol", String ("Center Output ") + (s ? "R" : "L"), lin (-100, 100, 0.1f), 20, pct);
+    add ("grel", "Release Form", lin (5, 100, 5), 50, [] (float v) { return String (roundToInt (v)); });
+    l.add (std::make_unique<AudioParameterBool> (ParameterID ("mutee", 1), "Mute Reflexiones", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID ("mutet", 1), "Mute Cola", false));
     for (int k = 0; k < 2; ++k)
     {
         const String i = k ? "pre" : "eq", n = k ? "Pre EQ" : "EQ";
@@ -72,6 +85,8 @@ HoleProcessor::HoleProcessor()
     spread = g ("spread"); size = g ("size"); eqOn = g ("eq"); eqBH = g ("eqbh"); eqBD = g ("eqbd"); eqMH = g ("eqmh"); eqMD = g ("eqmd"); eqMQ = g ("eqmq"); eqTH = g ("eqth"); eqTD = g ("eqtd");
     algo = g ("algo"); preOn = g ("pre"); preBH = g ("prebh"); preBD = g ("prebd"); preMH = g ("premh"); preMD = g ("premd"); preMQ = g ("premq"); preTH = g ("preth"); preTD = g ("pretd");
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) for (int k = 0; k < 2; ++k) taps[(size_t) (t * 4 + s * 2 + k)] = g (tapId (t, s, k == 1));
+    for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
+    gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet");
     mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain");
 }
 
@@ -85,7 +100,10 @@ hole::HallParams HoleProcessor::current() const
     p.eq = { *eqOn > 0.5f, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD };
     p.preEq = { *preOn > 0.5f, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD };
     p.algorithm = roundToInt (algo->load());
-    if (p.algorithm != hole::algRoom) p.spread = jmin (1.5f, p.spread);
+    p.spread = jmin (hole::maxSpread (p.algorithm), p.spread); p.size = jmin (hole::maxSize (p.algorithm), p.size);
+    for (size_t v = 0; v < 3; ++v) p.gate.voice[v] = { roundToInt (gateV[v * 4]->load() * 40.0f), roundToInt (gateV[v * 4 + 1]->load()), gateV[v * 4 + 2]->load() > 0.5f, gateV[v * 4 + 3]->load() };
+    p.gate.center[0] = *gOutL * 0.01f; p.gate.center[1] = *gOutR * 0.01f; p.gate.release = *gRel;
+    p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
     return p;
 }
 
@@ -132,7 +150,7 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     for (int c = 0; c < 2; ++c) meter[c].store (jmax (meter[c].load() * 0.9f, b.getMagnitude (c, 0, n)));
 }
 
-double HoleProcessor::getTailLengthSeconds() const { return jmin (99.0, (double) time->load() * 1.3 + 1.0); }
+double HoleProcessor::getTailLengthSeconds() const { if (roundToInt (algo->load()) == hole::algGate) return 3.0; return jmin (99.0, (double) time->load() * 1.3 + 1.0); }
 
 void HoleProcessor::setParam (const String& id, float v)
 {
@@ -147,6 +165,16 @@ void HoleProcessor::applyPreset (const Preset& q)
     setParam ("revl", p.reverbLevel[0] * 100); setParam ("revr", p.reverbLevel[1] * 100); setParam ("time", p.time); setParam ("scale", p.timeScale * 100);
     setParam ("presence", p.presence); setParam ("high", p.rotateHigh); setParam ("basshz", p.rotateBassHz); setParam ("bassdb", p.rotateBassDb); setParam ("spread", p.spread); setParam ("size", p.size);
     setParam ("algo", (float) p.algorithm);
+    if (p.algorithm == hole::algGate)
+    {
+        for (int v = 0; v < 3; ++v)
+        {
+            const auto& q2 = p.gate.voice[v];
+            setParam (gateId (v, 't'), (float) q2.words * 0.025f); setParam (gateId (v, 'f'), (float) q2.form); setParam (gateId (v, 'd'), q2.reverse ? 1.0f : 0.0f); setParam (gateId (v, 'e'), q2.seconds);
+        }
+        setParam ("gol", p.gate.center[0] * 100); setParam ("gor", p.gate.center[1] * 100); setParam ("grel", p.gate.release);
+    }
+    // los mutes no son del preset: se quedan como esten
     for (int k = 0; k < 2; ++k)
     {
         const String i = k ? "pre" : "eq"; const auto& e = k ? p.preEq : p.eq;
@@ -165,7 +193,7 @@ bool HoleProcessor::loadSysex (const File& f, String& message)
     std::vector<Preset> v; int halls = 0;
     for (auto& q : r) { v.push_back ({ String (q.name), q.p, q.ready, q.otherEffects }); halls += q.ready ? 1 : 0; }
     imported = std::move (v); importedFrom = f.getFileNameWithoutExtension();
-    message = String (r.size()) + " presets, " + String (halls) + u8 (" de tipo Hall, Room o Plate. Los demás esperan a su algoritmo.");
+    message = String (r.size()) + " presets, " + String (halls) + u8 (" de tipo Hall, Room, Plate o Gate. Los demás esperan a su algoritmo.");
     return true;
 }
 

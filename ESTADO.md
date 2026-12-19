@@ -1,10 +1,25 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 19/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md` y `claude/r7-hall-referencia.md`.
+> Actualizado: 19/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/r7-hall-referencia.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+
+## Versión 0.5.0 (19/12/2026): Gate, mutes y tabla de tiempos única
+- **Gate**, sacado de diez tomas del usuario. No tiene nada que vuelva: son tres reverbs cortas (izquierda, derecha y centro), cada una una lista fija de 18 ecos más uno
+  final en el Gate Time, y luego la caja Spread. Error en los cuatro recorridos: de −32 a −39 dB. Early Ref. va directa a la salida.
+  - Envelope: las lineales bajan a cero en el Envelope Time y las exponenciales, 60 dB. En las 1 todos los ecos llevan la misma fase; en las 2 alternan. Al revés: los mismos volúmenes en orden contrario.
+  - Release Form cambia los coeficientes de Spread (medido a 10, 50 y 100).
+- **Dos mutes: Reflexiones y Cola.** No tocan niveles, fundido de 10 ms, no cambian al elegir preset y se guardan con el proyecto. La cola sigue sonando por dentro.
+  En Gate, Cola calla las tres reverbs cortas y Reflexiones, la Early Ref. El 2nd Early Ref. tiene ahora su propia caja Spread, igual que la de la cola, para poder separarlos.
+- **Hall, Room, Plate y Gate comparten una sola tabla de tiempos** (`Hall.h`, posiciones 5 a 25): Room usa de la 5 a la 15; Hall y Plate, de la 15 a la 25; Gate, todas.
+  Medidas: 5, 7, 10, 15, 16 (en parte), 18, 20, 22, 24 y 25. Con eso Size 0,5, 1,2 y 1,4 ya son exactos, y Spread de Room, también a 1,5, 1,8, 2,0, 2,2 y 2,5.
+- **Los coeficientes de Spread siguen a la duración** también en Hall, Room y Plate. Mejora a casi todos: Recital, de −33 a −37 dB de media; Standard Large, de −27,5 a −30,7.
+- **Plate** confirmado con tres tomas nuevas (47, 59 y 86): de −25 a −32 dB. El 2nd Predelay se salta el Spread de entrada y los dos Cross Predelay no cruzan, como se suponía.
+- Con los 100 de fábrica suenan 70: 28 Hall, 14 Room, 22 Plate y 6 Gate.
+- **Sin medir:** las demás posiciones de la tabla; Predelay 2 del Gate (se supone como el 1); a qué distancia del final deja de sonar el último eco del Gate (entre 180 y 340 palabras; se usa 256);
+  coeficientes de Spread con duraciones por debajo del paso 13 del panel o por encima del 31. El exciter, aún sin hacer: lo llevan los Gate 4, 67 y 68 (y 64, en mono). El 64, el 65 y el 66 usan además el efecto gate.
 
 ## Versión 0.4.0 (19/12/2026): Plate
 - Sacado de una sola toma del usuario, Gold-foil plate (3), con los valores de la máquina. Error en los cuatro recorridos: entre −30 y −35 dB. Tono plano (±0,5 dB).
@@ -53,17 +68,15 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
   El archivo no se guarda con el proyecto: solo los ajustes del preset elegido. No subir aquí presets de Sony ni de terceros.
 
 ## Provisional, por confirmar con tomas nuevas
-- **Size y Spread a 0,6, 0,7, 0,9 y de 1,1 a 1,4:** calculados, sin medir.
+- **Size y Spread a 0,6, 0,7, 0,9, 1,1 y 1,3:** calculados, sin medir.
 - **Rotate Bass:** escala sacada de +0,5, +0,6 y +2,0 dB. Valores negativos o altos, sin comprobar.
 - **Pesos de las seis salidas de cada línea:** medidos a 2,0 y 2,4 s; en medio se interpola y fuera se mantienen.
 - **Cross Early Ref.:** cruza de verdad (comprobado en Nemo, de tipo Room); el valor de cada canal es lo que sale por él.
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. **Gate** (hay toma del 4). **En esa misma versión, dos botones de mute: "Reflexiones" y "Cola"** (decidido por el usuario el 19/12/2026).
-   No tocan los niveles. Propuesto por Claude: corte con un fundido muy corto.
-   Tomas pedidas al usuario: 47, 59, 86 (Plate), 67, 68 (Gate); opcionales 41, 42 (Room), 6, 7 (dobles mono), 76 (Delay 1), 82 (Delay 2).
-   2. Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono.
+1. Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono. Tomas opcionales pedidas: 6, 7 (dobles mono), 76 (Delay 1), 82 (Delay 2).
+2. El exciter: hay toma del 4 con él al +25 % y a 0.
 3. Efectos de antes y después. 4. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 

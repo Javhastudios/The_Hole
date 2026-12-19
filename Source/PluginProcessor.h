@@ -41,6 +41,7 @@ public:
     hole::HallParams current() const;
 
     static juce::String tapId (int tap, int side, bool level) { return "t" + juce::String (tap) + (side ? "r" : "l") + (level ? "n" : "t"); }
+    static juce::String gateId (int voice, char what) { return juce::String ("g") + juce::String::charToString (what) + "lrc"[voice]; }   // what: t tiempo, f forma, d direccion, e envolvente
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> meter[2] { 0, 0 };
 
@@ -53,6 +54,8 @@ private:
     std::array<std::atomic<float>*, 96> all {};
     std::array<float, 96> last {};
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
+    std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
+    std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT;
     std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *eqOn, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD, *algo, *preOn, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD, *mix, *gain;
     juce::SmoothedValue<float> wetS, dryS;
     juce::AudioBuffer<float> tmp;

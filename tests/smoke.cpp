@@ -50,8 +50,20 @@ int main (int argc, char** argv)
     for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algRoom && q.p.preEq.on) { p.applyPreset (q); break; }
     wait (200); shot (*ed, out.getChildFile ("4-room.png"));
     for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algPlate) { p.applyPreset (q); break; }
-    { auto* q = p.apvts.getParameter ("algo"); q->setValueNotifyingHost (1.0f); } wait (200); shot (*ed, out.getChildFile ("5-plate.png"));
+    { auto* q = p.apvts.getParameter ("algo"); q->setValueNotifyingHost (q->convertTo0to1 ((float) hole::algPlate)); } wait (200); shot (*ed, out.getChildFile ("5-plate.png"));
     { auto* k = find (*ed, p.tapId (hole::er3, 0, true)); const float a = p.current().tap[hole::er3][0].level; if (k) drag (k, 40, 0); check (k && k->isVisible() && p.current().tap[hole::er3][0].level != a, "Plate: el nivel de Early Ref. 3 se arrastra"); }
+    {   // Gate: un preset del SysEx si lo hay, mandos propios y mutes
+        hole::HallParams g; g.algorithm = hole::algGate; for (int i = 0; i < 2; ++i) { g.tap[hole::pre1][i] = { 1200, 1 }; g.tap[hole::crossPre][i] = { 842, 1 }; }
+        g.size = 1.8f; g.spread = 0.5f; p.applyPreset ({ "Gate", g }); for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algGate) { p.applyPreset (q); break; }
+        wait (200); shot (*ed, out.getChildFile ("6-gate.png"));
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (200); };
+        const auto a = p.current(); click ("gdl"); check (p.current().gate.voice[0].reverse != a.gate.voice[0].reverse, "Gate: la direccion cambia");
+        auto* k = find (*ed, "gtl"); if (k) drag (k, 40, 0); check (k && k->isVisible() && p.current().gate.voice[0].words != a.gate.voice[0].words, "Gate: el tiempo se arrastra");
+        if (auto* c = dynamic_cast<ComboBox*> (find (*ed, "gfr"))) c->setSelectedId (4); wait (100); check (p.current().gate.voice[1].form == hole::envExp2, "Gate: la forma se elige");
+        click ("mutee"); click ("mutet"); const auto m = p.current(); check (m.muteEarly && m.muteTail && m.tap[hole::pre1][0].level == a.tap[hole::pre1][0].level, "mutes: se encienden sin tocar niveles");
+        wait (200); shot (*ed, out.getChildFile ("7-mutes.png")); p.prepareToPlay (48000, 512); check (render (p, 1) == 0.0f, "los dos mutes: silencio");
+        p.applyPreset (p.factory[1]); check (p.current().muteEarly && p.current().muteTail, "cambiar de preset no quita los mutes"); click ("mutee"); click ("mutet"); check (render (p, 1) > 0.01f, "sin mutes, vuelve a sonar");
+    }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;
 }
