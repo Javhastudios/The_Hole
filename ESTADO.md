@@ -1,25 +1,30 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 19/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/r7-hall-referencia.md` y `claude/the-hole-gate.md`.
+> Actualizado: 20/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
-1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
-## Versión 0.6.0 (20/12/2026): Early Reflection y dobles. Ya están todos los tipos de reverb de la R7
+## Versión 0.6.1 (20/12/2026): solo textos
+- Quitado el nombre del hardware de la pantalla, los avisos, los comentarios del código, el README y este archivo. **Norma del usuario: no volver a ponerlo**; aquí se dice "el hardware".
+- Los tres presets de fábrica y sus nombres se quedan durante el desarrollo, por decisión del usuario. Cambiarlos por propios antes de vender o repartir el plugin.
+- El sonido no cambia.
+
+## Versión 0.6.0 (20/12/2026): Early Reflection y dobles. Ya están todos los tipos de reverb del hardware
 - **Early Reflection:** 48 ecos por lado, sin cola, con Predelay, paso de CH1 a CH2 y sonido directo. Error frente a la toma del 5: de −35 a −37 dB.
 - **Dobles:** dos reverbs mono a la vez (Plate, Gate, Early Reflection, Delay 1 o Delay 2 en cada hueco). La entrada izquierda va a la 1 y la derecha, a la 2; la 1 puede alimentar además
   a la 2. Medidos con los presets 6, 7, 76 y 82: de −29 a −38 dB. Motor en `Mono.h`.
   - **Plate mono:** tres líneas (LA a la izquierda, LB a la derecha, RB al centro), cada una vuelve a sí misma. Difusores de entrada del lado izquierdo. El último eco de RB falta cuando no cabe.
   - **Gate mono:** las listas L y R del Gate, con 14 ecos más el final, y una sola cadena de Spread por lado.
   - **Delay 1:** una línea, dos salidas por lado y vuelta con PEQ, graves y agudos. **Delay 2:** un predelay con su vuelta, y un delay por lado.
-- **Cruce de la entrada** (Input Pan de la R7), en todos los tipos: 50 y 50 la convierte en mono. Con él se lee también el nivel de entrada.
+- **Cruce de la entrada** (Input Pan del hardware), en todos los tipos: 50 y 50 la convierte en mono. Con él se lee también el nivel de entrada.
 - Los tiempos viven ahora en `Tables.h`, con las posiciones 6, 8 y 21 nuevas (en parte). Al cambiar de tipo, fundido de 5 ms.
 - Las listas de ecos se guardan con el proyecto, pero no son parámetros del DAW (son 94 ecos por lado).
 - Mutes: Reflexiones calla los ecos sueltos, los Delay, las Early Reflections y el sonido directo; Cola, los Plate y los Gate. Solo callan lo que sale: la reverb 1 sigue alimentando a la 2.
 - Con los 100 de fábrica suenan 97. Los otros tres (93, 96 y 98) son solo efectos.
 - **Sin medir:** los filtros de la vuelta de los Delay (se usan los mismos shelving y la misma campana del ecualizador), Center Phase invertida (se invierte en la derecha), Early Reflection mono,
-  CH1 a CH2, Direct Level y el paso a la 2 con niveles distintos de 100 %. En los Delay, lo que vuelve se limita para que nunca crezca; la R7 quizá lo permita.
+  CH1 a CH2, Direct Level y el paso a la 2 con niveles distintos de 100 %. En los Delay, lo que vuelve se limita para que nunca crezca; el hardware quizá lo permita.
 
 ## Versión 0.5.0 (19/12/2026): Gate, mutes y tabla de tiempos única
 - **Gate**, sacado de diez tomas del usuario. No tiene nada que vuelva: son tres reverbs cortas (izquierda, derecha y centro), cada una una lista fija de 18 ecos más uno
@@ -37,7 +42,7 @@
   coeficientes de Spread con duraciones por debajo del paso 13 del panel o por encima del 31. El exciter, aún sin hacer: lo llevan los Gate 4, 67 y 68 (y 64, en mono). El 64, el 65 y el 66 usan además el efecto gate.
 
 ## Versión 0.4.0 (19/12/2026): Plate
-- Sacado de una sola toma del usuario, Gold-foil plate (3), con los valores de la máquina. Error en los cuatro recorridos: entre −30 y −35 dB. Tono plano (±0,5 dB).
+- Sacado de una sola toma del usuario, Gold-foil plate (3), con los valores del hardware. Error en los cuatro recorridos: entre −30 y −35 dB. Tono plano (±0,5 dB).
 - **En qué se diferencia del Hall:** seis líneas en vez de cuatro (las dos nuevas, LC y RC, vuelven a su propio lado); un Spread también a la entrada, con solo dos
   difusores; el Spread de salida es una sola cadena por lado; sin Rotate Bass. Pesos de las salidas y duración, como en el Hall.
 - **Ecos nuevos:** Early Ref. 3, 2nd Predelay y 2nd Cross Predelay. Los dos últimos entran en la cola sin pasar por Spread. En la toma, el Cross Early Ref. sale por su mismo lado.
@@ -53,12 +58,12 @@
 - **Ecualizador antes de la reverb** (Pre EQ). Lee el "stereo EQ" y el ecualizador del "exciter + EQ"; el exciter en sí no está hecho, y se avisa si un preset lo usa.
 - Con los 100 de fábrica suenan 42: 28 Hall y 14 Room.
 
-## Versión 0.2.0 (18/12/2026, noche): valores exactos de la máquina
-El usuario aportó el contenido de la memoria interna de su R7 (versión 1.20), donde están los 100 presets de fábrica con sus números. Solo se han leído
-los datos de los presets; el programa de Sony no se ha analizado ni copiado. **Ni ese archivo ni los presets de Sony se suben a este repositorio** (es público).
-- El usuario tiene `R7_100_presets_de_fabrica.syx`, para "Abrir SysEx…": 28 de tipo Hall. El plugin guarda una copia del último SysEx abierto en
+## Versión 0.2.0 (18/12/2026, noche): valores exactos del hardware
+El usuario aportó el contenido de la memoria interna de su hardware, donde están los 100 presets de fábrica con sus números. Solo se han leído
+los datos de los presets; el programa interno no se ha analizado ni copiado. **Ni ese archivo ni el volcado de los 100 presets se suben a este repositorio** (es público).
+- El usuario tiene el archivo con los 100 presets de fábrica, para "Abrir SysEx…": 28 de tipo Hall. El plugin guarda una copia del último SysEx abierto en
   `Documentos/The Hole/SysEx` y lo vuelve a cargar solo.
-- Los mandos usan ya la escala del panel de la R7. Con los valores de la máquina, sin retoques: Brilliant −35,9 dB, Classical −35, Recital −27,5,
+- Los mandos usan ya la escala del panel del hardware. Con los valores del hardware, sin retoques: Brilliant −35,9 dB, Classical −35, Recital −27,5,
   Standard Large −29,6, y las cinco tomas de Size, Spread y Presence, unos −30.
 - Corregidos: Reverb Time de Standard Large es 2,4 s y el de Classical 2,0. **En el Hall, el Cross Predelay no cruza**: alimenta la cola de su lado.
 - Tabla exacta de Size y Spread a 0,8 (de Recital Hall). Medidas: 0,5, 0,8, 1,0 y 1,5. Las demás se calculan.
@@ -73,21 +78,21 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - Error frente a las tomas: entre −28,8 y −29,7 dB en las cinco, con tono plano (±0,2 dB de 40 Hz a 8 kHz).
 
 ## Versión 0.1.0: algoritmo Hall
-- **Motor** (`Source/dsp`, sin JUCE): trabaja a 40 kHz como la máquina, dentro de proyectos a cualquier frecuencia. El original sale sin retraso;
-  la reverb lleva los 2,807 ms fijos medidos en la R7. Tiempos exactos a la muestra (1 palabra = 0,025 ms).
+- **Motor** (`Source/dsp`, sin JUCE): trabaja a 40 kHz como el hardware, dentro de proyectos a cualquier frecuencia. El original sale sin retraso;
+  la reverb lleva los 2,807 ms fijos medidos en el hardware. Tiempos exactos a la muestra (1 palabra = 0,025 ms).
 - **Comparado con las grabaciones** (los cuatro recorridos entre lados): Brilliant −33,5 dB, Standard Large −29, Classical −33.
-  Tono plano: ±0,1 dB de 200 Hz a 5 kHz y ±0,15 de 30 Hz a 10 kHz, usando solo mandos de la R7.
-- **Presets:** tres halls de fábrica. Brilliant, con los valores del manual. Desde la 0.2.0, los tres con los de la máquina.
+  Tono plano: ±0,1 dB de 200 Hz a 5 kHz y ±0,15 de 30 Hz a 10 kHz, usando solo mandos del hardware.
+- **Presets:** tres halls de fábrica. Brilliant, con los valores del manual. Desde la 0.2.0, los tres con los del hardware.
 - **SysEx:** botón "Abrir SysEx…". Lee volcados completos (19h) y sueltos (1Ch–1Eh). Con el archivo del usuario: 50 presets, 16 de tipo Hall.
   Los demás salen atenuados. Avisa si el preset llevaba otro efecto (phaser, flanger…) que aún no existe aquí.
-  El archivo no se guarda con el proyecto: solo los ajustes del preset elegido. No subir aquí presets de Sony ni de terceros.
+  El archivo no se guarda con el proyecto: solo los ajustes del preset elegido. No subir aquí volcados de presets de terceros.
 
 ## Provisional, por confirmar con tomas nuevas
 - **Size y Spread a 0,6, 0,7, 0,9, 1,1 y 1,3:** calculados, sin medir.
 - **Rotate Bass:** escala sacada de +0,5, +0,6 y +2,0 dB. Valores negativos o altos, sin comprobar.
 - **Pesos de las seis salidas de cada línea:** medidos a 2,0 y 2,4 s; en medio se interpola y fuera se mantienen.
 - **Cross Early Ref.:** cruza de verdad (comprobado en Nemo, de tipo Room); el valor de cada canal es lo que sale por él.
-- El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
+- El ecualizador del hardware tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
 1. Efectos de antes y después: exciter (hay toma del 4 con él al +25 % y a 0), phaser, flanger, gate y autopan.

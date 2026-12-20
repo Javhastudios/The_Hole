@@ -29,7 +29,7 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    // Presets: los de fabrica y los que vengan de un SysEx de la R7
+    // Presets: los de fabrica y los que vengan de un SysEx del hardware
     struct Preset { juce::String name; hole::HallParams p; bool usable = true, otherEffects = false; };
     std::vector<Preset> factory, imported;
     juce::String importedFrom, presetName;

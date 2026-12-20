@@ -1,5 +1,5 @@
 #pragma once
-// Lee un volcado completo de la Sony DPS-R7 (comando 19h) o volcados sueltos (1Ch-1Eh). Formato: suplemento 1 del manual de servicio.
+// Lee un volcado completo del hardware (comando 19h) o volcados sueltos (1Ch-1Eh). Formato: suplemento 1 del manual de servicio.
 #include "dsp/Hall.h"
 #include <cstdint>
 #include <string>
@@ -120,7 +120,7 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
     auto level = [&] (int at) { const int v = word (r + at); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); };
     hole::HallParams p; p.algorithm = gate ? hole::algGate : plate ? hole::algPlate : room ? hole::algRoom : hole::algHall;
-    // orden en la maquina. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
+    // orden en el hardware. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
     for (int s = 0; s < 2; ++s) p.pan[s] = std::min (1.0f, word (d + 20 + 2 * s) / 1024.0f);
     const float inLevel[2] { std::min (1.0f, word (d + 16) / 1024.0f), std::min (1.0f, word (d + 18) / 1024.0f) };
     if (early || dual)

@@ -7,9 +7,9 @@
 
 namespace hole
 {
-constexpr double kRate = 40000.0;        // la R7 trabaja a 40 kHz
+constexpr double kRate = 40000.0;        // el hardware trabaja a 40 kHz
 constexpr double kHalf = 0.00115;        // media longitud del filtro, en segundos
-constexpr double kMachineDelay = 0.002807; // retraso fijo medido en la R7 (convertidores)
+constexpr double kMachineDelay = 0.002807; // retraso fijo medido en el hardware (convertidores)
 
 class Kernel
 {

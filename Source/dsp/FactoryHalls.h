@@ -1,5 +1,5 @@
 #pragma once
-// Los tres halls medidos, con los valores que tienen en la maquina.
+// Los tres halls medidos, con los valores que tienen en el hardware.
 #include "Hall.h"
 namespace hole
 {

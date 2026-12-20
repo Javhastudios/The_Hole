@@ -3,7 +3,7 @@ using namespace juce;
 static String u8 (const char* s) { return String::fromUTF8 (s); }
 static const Colour cL = theme::acc, cR = theme::accSoft;
 
-// Filas de la tabla, por el orden del panel de la R7. tap -1: Reverb Level; -2: Center Output del Gate; -3 y -4, de Early Reflection
+// Filas de la tabla, por el orden del panel del hardware. tap -1: Reverb Level; -2: Center Output del Gate; -3 y -4, de Early Reflection
 struct Row { int tap; const char* name; const char* info; };
 static const std::vector<Row>& rows (int algorithm)
 {
@@ -277,7 +277,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         const int i = presets.getSelectedId(); if (i <= 0) return;
         const auto& q = i >= 1000 ? proc.imported[(size_t) (i - 1000)] : proc.factory[(size_t) (i - 1)];
         proc.applyPreset (q); shown = q.name;
-        note.setText (q.otherEffects ? u8 ("En la R7 lleva además un efecto que The Hole aún no tiene.") : String(), dontSendNotification); noteTicks = 300;
+        note.setText (q.otherEffects ? u8 ("En el hardware lleva además un efecto que The Hole aún no tiene.") : String(), dontSendNotification); noteTicks = 300;
     };
     proc.restoreSysex(); fillPresets();
 
@@ -323,7 +323,7 @@ void HoleEditor::arrange()
         }
         y += step;
     }
-    // mandos de la cola: cada tipo, los que tiene en la R7
+    // mandos de la cola: cada tipo, los que tiene en el hardware
     static const StringArray inGate { "size", "spread", "grel", "presence", "scale" };
     for (int i = 0; i < main.size(); ++i)
     {
@@ -347,7 +347,7 @@ void HoleEditor::flip (const String& id) { auto* q = proc.apvts.getParameter (id
 void HoleEditor::fillPresets()
 {
     presets.clear (dontSendNotification);
-    presets.addSectionHeading (u8 ("R7 · Halls medidos"));
+    presets.addSectionHeading (u8 ("Halls medidos"));
     for (size_t i = 0; i < proc.factory.size(); ++i) presets.addItem (proc.factory[i].name, (int) i + 1);
     if (! proc.imported.empty())
     {
@@ -359,7 +359,7 @@ void HoleEditor::fillPresets()
 
 void HoleEditor::openSysex()
 {
-    chooser = std::make_unique<FileChooser> (u8 ("Elige un volcado de la Sony DPS-R7"), File::getSpecialLocation (File::userDocumentsDirectory), "*.syx;*.SYX");
+    chooser = std::make_unique<FileChooser> (u8 ("Elige un volcado del hardware"), File::getSpecialLocation (File::userDocumentsDirectory), "*.syx;*.SYX");
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c)
     {
         const auto f = c.getResult(); if (f == File()) return;

@@ -1,5 +1,5 @@
 #pragma once
-// Reverbs y delays de una entrada y dos salidas, los que la R7 usa de dos en dos. Todo a 40 kHz.
+// Reverbs y delays de una entrada y dos salidas, los que el hardware usa de dos en dos. Todo a 40 kHz.
 // Plate, Gate y los dos Delay, medidos con los presets 6, 7, 76 y 82. Early Reflection es solo una lista de ecos.
 #include "Blocks.h"
 #include "Tables.h"

@@ -1,5 +1,5 @@
 #pragma once
-// Hall a 40 kHz dentro de un proyecto a cualquier frecuencia. Devuelve solo reverb, con el mismo retraso fijo que la maquina (2,807 ms).
+// Hall a 40 kHz dentro de un proyecto a cualquier frecuencia. Devuelve solo reverb, con el mismo retraso fijo que el hardware (2,807 ms).
 #include "Hall.h"
 #include "Resampler.h"
 

@@ -156,7 +156,7 @@ hole::HallParams HoleProcessor::current() const
         for (int k = 0; k < hole::kEarly; ++k) p.early[k][s] = { (int) eco (0, k, (int) s, false), eco (0, k, (int) s, true) };
     }
     p.earlySend = *erSend * 0.01f;
-    if (p.algorithm >= hole::algEarly) p.presence = 1;       // en la R7 estos tipos no lo llevan
+    if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
     p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
     return p;
 }
@@ -263,7 +263,7 @@ bool HoleProcessor::loadSysex (const File& f, String& message)
     MemoryBlock m;
     if (f.getSize() > 8 * 1024 * 1024 || ! f.loadFileAsData (m)) { message = "No se puede leer el archivo."; return false; }
     const auto r = sysex::read (static_cast<const uint8_t*> (m.getData()), m.getSize());
-    if (r.empty()) { message = u8 ("No hay presets de la Sony DPS-R7 en ese archivo."); return false; }
+    if (r.empty()) { message = u8 ("No hay presets del hardware en ese archivo."); return false; }
     std::vector<Preset> v; int halls = 0;
     for (auto& q : r) { v.push_back ({ String (q.name), q.p, q.ready, q.otherEffects }); halls += q.ready ? 1 : 0; }
     imported = std::move (v); importedFrom = f.getFileNameWithoutExtension();

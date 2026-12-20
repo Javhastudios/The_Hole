@@ -1,5 +1,5 @@
 #pragma once
-// Tiempos de la Sony DPS-R7, medidos en grabaciones de la maquina del usuario. Todo en palabras de 0,025 ms (40 kHz).
+// Tiempos medidos en grabaciones del hardware del usuario. Todo en palabras de 0,025 ms (40 kHz).
 #include <algorithm>
 #include <cmath>
 
@@ -15,7 +15,7 @@ struct Tables
     static bool isPrime (int n) { if (n < 4) return n > 1; if (n % 2 == 0) return false; for (int k = 3; k * k <= n; k += 2) if (n % k == 0) return false; return true; }
     static int near (int m) { for (int d = 0; d < 60; ++d) { if (isPrime (m - d)) return m - d; if (isPrime (m + d)) return m + d; } return m; }
 
-    // La R7 tiene una unica tabla de tiempos para Size y otra para Spread, con 21 posiciones, de 5 a 25. Room usa de la 5 a la 15, Hall y Plate
+    // El hardware tiene una unica tabla de tiempos para Size y otra para Spread, con 21 posiciones, de 5 a 25. Room usa de la 5 a la 15, Hall y Plate
     // de la 15 a la 25, y Gate, todas. Aqui estan las medidas; un 0 es una sin medir. Las que faltan se calculan y se busca el primo mas cercano.
     // shift: 10 en Hall y Plate; 0 en Room y Gate
     static int position (float knob, int shift) { return (int) std::floor (knob * 10.0f + 0.5f) + shift; }
@@ -54,11 +54,11 @@ struct Tables
 
     static float envelope (const GateVoice& v, int words)
     {
-        const double x = (words - 1) / (v.seconds * 40960.0);        // medido: el Envelope Time de la maquina cuenta 1024 palabras cada 25 ms
+        const double x = (words - 1) / (v.seconds * 40960.0);        // medido: el Envelope Time del hardware cuenta 1024 palabras cada 25 ms
         return (float) (v.form >= envExp1 ? std::pow (10.0, -3.0 * x) : std::max (0.0, 1.0 - x));
     }
 
-    // Ecos de una reverb corta. which: 0 izquierda, 1 derecha, 2 centro. La version mono de la R7 solo usa los 14 primeros
+    // Ecos de una reverb corta. which: 0 izquierda, 1 derecha, 2 centro. La version mono del hardware solo usa los 14 primeros
     static int gateList (const GateVoice& v, int which, int size, bool mono, int* tap, float* gain)
     {
         static constexpr int from[3][2] { { 0, 1 }, { 4, 5 }, { 2, 3 } };

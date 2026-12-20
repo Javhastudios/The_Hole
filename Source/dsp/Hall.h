@@ -1,5 +1,5 @@
 #pragma once
-// Algoritmos estereo (Hall, Room, Plate, Gate y Early Reflection) y los dobles, reconstruidos a partir de medidas de la Sony DPS-R7. Todo a 40 kHz.
+// Algoritmos estereo (Hall, Room, Plate, Gate y Early Reflection) y los dobles, reconstruidos a partir de medidas del hardware. Todo a 40 kHz.
 // Tiempos en "palabras": 1 palabra = 0,025 ms.
 #include "Mono.h"
 #include <array>
