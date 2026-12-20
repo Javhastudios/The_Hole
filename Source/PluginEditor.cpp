@@ -221,6 +221,7 @@ FxPanel::FxPanel (HoleProcessor& p, int q) : proc (p), slot (q) { refresh(); }
 void FxPanel::refresh()
 {
     const int t = roundToInt (proc.apvts.getRawParameterValue (slot ? "xbtype" : "xatype")->load()); if (t != shown) build (t);
+    if (shown == hole::fxGate) repaint (roundToInt (getWidth() * 0.4f), 58, getWidth(), 60);
     for (auto* c : cells) if (auto* b = dynamic_cast<Pill*> (c)) { const bool on = proc.apvts.getRawParameterValue (b->getName())->load() > 0.5f; b->setOn (on); b->setButtonText (on ? "Invertida" : "Normal"); }
 }
 void FxPanel::build (int type)
@@ -242,6 +243,12 @@ void FxPanel::paint (Graphics& g)
 {
     g.setFont (theme::font (12.5f)); const float w = getWidth() / 5.0f;
     for (int i = 0; i < labels.size(); ++i) { g.setColour (labels[i].endsWith (" L") ? cL : labels[i].endsWith (" R") ? cR : theme::mute); g.drawText (labels[i], roundToInt ((i % 5) * w), (i / 5) * 58, roundToInt (w) - 10, 17, Justification::centred); }
+    if (shown == hole::fxGate)
+    {   // lo que le llega, con la misma escala que Threshold
+        const auto& e = proc.effect (slot); const bool open = e.seenOpen.load(); const float level = e.seenLevel.load() * 100;
+        auto r = Rectangle<float> (2 * w + 6, 76, 3 * w - 16, 28); g.setColour (open ? theme::acc : theme::mute.withAlpha (0.35f)); g.fillEllipse (r.getX(), r.getCentreY() - 5, 10, 10);
+        g.setColour (open ? theme::ink : theme::mute); g.drawText ((open ? "Abierto" : level > 0.5f ? u8 ("Cerrado: no llega a Threshold") : String ("Cerrado")) + String (u8 (" · le llega ")) + String (roundToInt (level)) + " %", r.withTrimmedLeft (18), Justification::centredLeft);
+    }
     if (labels.isEmpty()) { g.setColour (theme::mute); g.drawText (slot ? u8 ("Sin efecto después de la reverb") : String ("Sin efecto antes de la reverb"), getLocalBounds(), Justification::centred); }
 }
 
@@ -273,7 +280,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     for (auto* t : { &type1, &type2 }) t->addItemList ({ "Plate", "Gate", "Early Reflection", "Delay 1", "Delay 2" }, 1);
     type1.setName ("s1type"); type2.setName ("s2type"); type1.setTitle ("Reverb 1"); type2.setTitle ("Reverb 2");
     typeAtt1 = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "s1type", type1); typeAtt2 = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "s2type", type2);
-    pans.add (new Number (proc, "panl", cL)); pans.add (new Number (proc, "panr", cR)); pans.add (new Number (proc, "lvl", cL)); pans.add (new Number (proc, "lvr", cR)); for (auto* n : pans) panel.addAndMakeVisible (n);
+    pans.add (new Number (proc, "panl", cL)); pans.add (new Number (proc, "panr", cR)); pans.add (new Number (proc, "lvl", cL)); pans.add (new Number (proc, "lvr", cR)); pans.add (new Number (proc, "ingain", theme::mute)); for (auto* n : pans) panel.addAndMakeVisible (n);
     for (int v = 0; v < 3; ++v)
     {
         const Colour c = v == 0 ? cL : v == 1 ? cR : theme::mute;
@@ -329,7 +336,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     { int x = 160; for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn }) { b->setBounds (x, 18, 50, 30); x += 54; } }
     ecoList.setBounds (640, 284, 496, 282); slot1.setBounds (24, 290, 582, 276); slot2.setBounds (640, 290, 496, 276);
     type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
-    for (int s = 0; s < 4; ++s) pans[s]->setBounds (1086, 590 + s * 29, 56, 24);
+    for (int s = 0; s < 5; ++s) pans[s]->setBounds (1084, 588 + ((s + 1) % 5) * 24, 58, 21);      // Entrada, la primera
     preTab.setBounds (16, 588, 54, 26); postTab.setBounds (73, 588, 84, 26); eqPage.setBounds (16, 618, 54, 26); fxPage.setBounds (73, 618, 84, 26);
     eqBtn.setBounds (16, 648, 141, 26); eqLink.setBounds (16, 678, 54, 26); eqSide.setBounds (73, 678, 84, 26);
     for (auto& c : fxType) c.setBounds (16, 648, 141, 28);
@@ -459,8 +466,8 @@ void HoleEditor::paintPanel (Graphics& g)
     const bool dual = shownAlgo == hole::algDual;
     g.drawText (dual ? "Reverb 1" : shownAlgo == hole::algEarly ? "Entrada" : "Ecos", 24, 254, 200, 26, Justification::centredLeft); g.drawText (dual ? "Reverb 2" : shownAlgo == hole::algEarly ? "Early Reflections" : shownAlgo == hole::algGate ? "Gate" : "Cola", 640, 254, 200, 26, Justification::centredLeft);
     g.setFont (theme::font (12.0f));
-    static const char* const ends[4] { "L a R", "R a L", "Nivel L", "Nivel R" };
-    for (int s = 0; s < 4; ++s) { g.setColour (s & 1 ? cR : cL); g.drawText (ends[s], 1038, 590 + s * 29, 44, 24, Justification::centredRight); }
+    static const char* const ends[5] { "Entrada", "L a R", "R a L", "Nivel L", "Nivel R" };
+    for (int s = 0; s < 5; ++s) { g.setColour (s == 0 ? theme::ink : s & 1 ? cL : cR); g.drawText (ends[s], 1032, 588 + s * 24, 48, 21, Justification::centredRight); }
     if (! dual) for (int s = 0; s < 2; ++s)
     {
         g.setColour (s ? cR : cL); g.drawText (String (s ? "R" : "L") + "  tiempo", 250 + s * 178, 284, 84, 18, Justification::centred); g.drawText ("nivel", 338 + s * 178, 284, 80, 18, Justification::centred);

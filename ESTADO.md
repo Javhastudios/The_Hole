@@ -6,6 +6,11 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.7.1 (20/12/2026): Entrada
+- **Entrada** (−24 a +24 dB): sube lo que va a la reverb sin tocar el original. Equivale al envío al hardware. El usuario avisó de que el 63 no sonaba: su gate no se abre si los picos no pasan de unos −10 dB. No es parte del preset.
+- El panel del Gate muestra si está abierto y cuánto le llega, en la misma escala que Threshold.
+- El usuario compara con el hardware y dice que suenan "prácticamente igual".
+
 ## Versión 0.7.0 (20/12/2026): los efectos de antes y después
 Medidos con catorce tomas del usuario (presets 66, 69, 75, 90, 93, 95, 96 y 98). Motor en `Fx.h`. Suenan los 100 de fábrica; 93, 96 y 98, que son solo efectos, se abren como Early Reflection sin ecos y con Direct al 100 %.
 - **Exciter:** no distorsiona, es lineal. Por debajo de unos 3 kHz solo gira la fase; por encima, nivel = 1,505 + 1,717 × mando (de −1 a 1) con la fase invertida, y media de dos muestras seguidas. A 0 no toca nada.
@@ -108,7 +113,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - **Cross Early Ref.:** cruza de verdad (comprobado en Nemo, de tipo Room); el valor de cada canal es lo que sale por él.
 
 ## Lo siguiente
-1. Que el usuario pruebe la 0.7.0.
+1. Que el usuario siga probando los efectos.
 2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`): segundo ecualizador, propiedades de Blackhole y Turbo reverb. No empezar hasta que las pida.
 3. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.

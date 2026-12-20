@@ -192,6 +192,7 @@ public:
     }
 
     static constexpr int kMaxWords = 32767;
+    const Fx& effect (int slot) const { return fx[slot]; }
 
 private:
     struct Geometry { int tap[numTaps][2], out[6][6], len[6], ap[2][2][3], in[2][2], gateCount[3], gateTap[3][kGateTaps]; float gateGain[3][kGateTaps]; int earlyCount[2], earlyTap[2][kEarly]; float earlyGain[2][kEarly]; };

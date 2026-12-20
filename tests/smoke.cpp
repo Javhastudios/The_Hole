@@ -85,6 +85,11 @@ int main (int argc, char** argv)
             auto* k = find (*ed, first[t]); const float a = p.current().fx[1].v[field[t]]; if (k) drag (k, t == 6 || t == 3 ? -40 : 40, 0); check (k && k->isShowing() && p.current().fx[1].v[field[t]] != a, p.fxNames()[t] + ": un mando se arrastra");
             shot (*ed, out.getChildFile ("10-efecto-" + String (t) + ".png"));
         }
+        {   // Entrada: abre un gate que con la senal baja no se abria, y no toca el original
+            hole::HallParams g; g.algorithm = hole::algEarly; g.direct[0] = g.direct[1] = 1; g.fx[1].type = hole::fxGate; g.fx[1].v[hole::fThresh] = 0.33f; g.fx[1].v[hole::fHyst] = 0.27f; p.applyPreset ({ "Gate", g });
+            auto peak = [&] { p.prepareToPlay (48000, 512); float m = 0; MidiBuffer mm; for (int k = 0; k < 60; ++k) { AudioBuffer<float> b (2, 512); for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) b.setSample (c, i, 0.15f * std::sin (0.13f * (float) (i + 512 * k))); p.processBlock (b, mm); m = jmax (m, b.getMagnitude (0, 512)); } return m; };
+            set ("ingain", 0); const float a = peak(); wait (100); shot (*ed, out.getChildFile ("12-gate-cerrado.png")); set ("ingain", 12); const float c = peak(); wait (100); shot (*ed, out.getChildFile ("13-gate-abierto.png")); check (a == 0.0f && c > 0.5f, "Entrada: con +12 dB el gate se abre, pico " + String (c, 3)); set ("ingain", 0);
+        }
         set ("xbtype", 0); click ("pageeq"); click ("eqlinkbtn"); check (p.apvts.getRawParameterValue ("eqlink")->load() < 0.5f, "EQ: los lados se separan"); click ("eqsidebtn");
         auto* k = find (*ed, "eqbdr"); const auto a = p.current(); if (k) drag (k, 0, -40); const auto c = p.current(); check (k && k->isShowing() && c.eq[1].bassDb > a.eq[1].bassDb + 0.5f && c.eq[0].bassDb == a.eq[0].bassDb, "EQ: el lado derecho se mueve solo"); wait (100); shot (*ed, out.getChildFile ("11-eq-lado-r.png"));
         p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (std::abs (q.current().eq[1].bassDb - c.eq[1].bassDb) < 0.06f, "el proyecto guarda el ecualizador de cada lado"); }

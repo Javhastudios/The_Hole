@@ -1,6 +1,7 @@
 #pragma once
 // Efectos de antes y despues de la reverb, medidos con los presets 66, 69, 93, 96 y 98. Todo a 40 kHz.
 #include "Blocks.h"
+#include <atomic>
 
 namespace hole
 {
@@ -57,6 +58,7 @@ public:
     // Ajustes suavizados. Se llama cada 32 muestras
     void control()
     {
+        seenLevel.store (now.type == fxGate ? env : 0.0f, std::memory_order_relaxed); seenOpen.store (open, std::memory_order_relaxed);
         if (now.type != target.type) { if (amount <= 0) { now = target; clear(); coefs(); } return; }
         bool c = false;
         for (int i = 0; i < numFxFields; ++i)
@@ -117,6 +119,9 @@ public:
         }
         for (int s = 0; s < 2; ++s) x[s] += amount * (y[s] - x[s]);
     }
+
+    // Para la pantalla: lo que oye el gate y si esta abierto
+    std::atomic<float> seenLevel { 0 }; std::atomic<bool> seenOpen { false };
 
 private:
     // No anade distorsion: gira la fase y cambia el nivel de los agudos. A cero no toca nada

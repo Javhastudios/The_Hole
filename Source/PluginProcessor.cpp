@@ -33,6 +33,7 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     const auto init = hole::factoryHalls()[1].p;   // Standard Large Hall
     add ("mix", "Mezcla", lin (0, 100, 1), 100, [] (float v) { return String (roundToInt (v)) + " %"; });
     add ("gain", "Salida", lin (-24, 24, 0.1f), 0, db);
+    add ("ingain", "Entrada", lin (-24, 24, 0.1f), 0, db);
     for (int s = 0; s < 2; ++s) add (s ? "revr" : "revl", String ("Reverb Level ") + (s ? "R" : "L"), lin (-100, 100, 0.1f), 100, pct);
     add ("time", "Reverb Time", logR (0.12f, 99, 0.01f), init.time, [] (float v) { return comma (v, v < 10 ? 2 : 1) + " s"; });
     add ("scale", "Time Scale", lin (10, 200, 1), 100, [] (float v) { return String (roundToInt (v)) + " %"; });
@@ -165,7 +166,7 @@ HoleProcessor::HoleProcessor()
     erSend = g ("ersend");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
     jassert (numAll <= all.size());
-    mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain");
+    mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain");
 }
 
 hole::HallParams HoleProcessor::current() const
@@ -208,7 +209,7 @@ void HoleProcessor::prepareToPlay (double fs, int block)
     reverb.prepare (fs); reverb.hall.setNow (current());
     for (size_t i = 0; i < numAll; ++i) last[i] = all[i]->load();
     tmp.setSize (4, jmax (block, 64));
-    wetS.reset (fs, 0.02); dryS.reset (fs, 0.02);
+    wetS.reset (fs, 0.02); dryS.reset (fs, 0.02); inS.reset (fs, 0.02); inS.setCurrentAndTargetValue (Decibels::decibelsToGain (inGain->load()));
     wetS.setCurrentAndTargetValue (*mix * 0.01f * Decibels::decibelsToGain (gain->load())); dryS.setCurrentAndTargetValue (1 - *mix * 0.01f);
 }
 
@@ -228,7 +229,7 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     if (const int e = ecoVersion.load(); e != lastEco) { lastEco = e; changed = true; }
     if (changed) reverb.hall.set (current());
     const float m = *mix * 0.01f;
-    wetS.setTargetValue (m * Decibels::decibelsToGain (gain->load())); dryS.setTargetValue (1 - m);
+    wetS.setTargetValue (m * Decibels::decibelsToGain (gain->load())); dryS.setTargetValue (1 - m); inS.setTargetValue (Decibels::decibelsToGain (inGain->load()));
 
     const int n = b.getNumSamples(), cap = tmp.getNumSamples();
     const bool mono = getMainBusNumInputChannels() < 2;
@@ -236,12 +237,13 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     for (int pos = 0; pos < n; pos += cap)
     {
         const int k = jmin (cap, n - pos);
-        for (int c = 0; c < 2; ++c) tmp.copyFrom (c, 0, b, c, pos, k);
+        // Entrada: solo lo que va a la reverb; el original no cambia
+        for (int i = 0; i < k; ++i) { const float g = inS.getNextValue(); for (int c = 0; c < 2; ++c) tmp.setSample (c, i, g * b.getSample (c, pos + i)); }
         reverb.process (tmp.getReadPointer (0), tmp.getReadPointer (1), tmp.getWritePointer (2), tmp.getWritePointer (3), k);
         for (int i = 0; i < k; ++i)
         {
             const float w = wetS.getNextValue(), d = dryS.getNextValue();
-            for (int c = 0; c < 2; ++c) b.setSample (c, pos + i, d * tmp.getSample (c, i) + w * tmp.getSample (c + 2, i));
+            for (int c = 0; c < 2; ++c) b.setSample (c, pos + i, d * b.getSample (c, pos + i) + w * tmp.getSample (c + 2, i));
         }
     }
     for (int c = 0; c < 2; ++c) meter[c].store (jmax (meter[c].load() * 0.9f, b.getMagnitude (c, 0, n)));

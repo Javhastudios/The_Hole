@@ -59,6 +59,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> meter[2] { 0, 0 };
+    const hole::Fx& effect (int slot) const { return reverb.hall.effect (slot); }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
@@ -78,8 +79,8 @@ private:
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
     std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT;
-    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *algo, *mix, *gain;
-    juce::SmoothedValue<float> wetS, dryS;
+    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *algo, *mix, *gain, *inGain;
+    juce::SmoothedValue<float> wetS, dryS, inS;
     juce::AudioBuffer<float> tmp;
     size_t numAll = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HoleProcessor)
