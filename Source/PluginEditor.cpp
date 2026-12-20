@@ -3,7 +3,7 @@ using namespace juce;
 static String u8 (const char* s) { return String::fromUTF8 (s); }
 static const Colour cL = theme::acc, cR = theme::accSoft;
 
-// Filas de la tabla, por el orden del panel de la R7. tap -1: Reverb Level; -2: Center Output del Gate
+// Filas de la tabla, por el orden del panel de la R7. tap -1: Reverb Level; -2: Center Output del Gate; -3 y -4, de Early Reflection
 struct Row { int tap; const char* name; const char* info; };
 static const std::vector<Row>& rows (int algorithm)
 {
@@ -15,9 +15,11 @@ static const std::vector<Row>& rows (int algorithm)
         { er3, "Early Ref. 3", "directo a la salida" }, { er2nd, "2nd Early Ref.", "pasa por Spread" }, { crossEr, "Cross Early Ref.", "directo (no cruza)" } };
     static const std::vector<Row> gate { { -1, "Reverb Level", "entrada a todo" }, { pre1, "Predelay 1", "a la de su lado" }, { pre2, "Predelay 2", "a la de su lado" }, { crossPre, "Center Predelay", "a la del centro" },
         { -2, "Center Output", "salida del centro" }, { er1, "Early Ref.", "directo a la salida" } };
-    return algorithm == algGate ? gate : algorithm == algPlate ? plate : hall;
+    static const std::vector<Row> early { { -1, "Reverb Level", "entrada a todo" }, { pre1, "Predelay", "antes de los ecos" }, { -3, "CH1 a CH2", "de la izquierda a R" }, { -4, "Direct Level", "sonido sin reverb" } };
+    static const std::vector<Row> none;
+    return algorithm == algDual ? none : algorithm == algEarly ? early : algorithm == algGate ? gate : algorithm == algPlate ? plate : hall;
 }
-static int rowStep (int algorithm) { return jmin (33, 264 / (int) rows (algorithm).size()); }
+static int rowStep (int algorithm) { return jmin (33, 264 / jmax (1, (int) rows (algorithm).size())); }
 
 // ───────── mapa de ecos ─────────
 void EchoMap::paint (Graphics& g)
@@ -30,12 +32,19 @@ void EchoMap::paint (Graphics& g)
     const bool gate = p.algorithm == hole::algGate;
     if (gate) for (int v = 0; v < 3; ++v) for (int s = 0; s < 2; ++s) for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre })
         if ((v == 2) == (t == hole::crossPre) && (v == 2 || v == s) && p.tap[t][s].level != 0) maxMs = jmax (maxMs, (p.tap[t][s].words * p.timeScale + p.gate.voice[v].words) * 0.025f * 1.1f);
-    maxMs = jmax (maxMs, 250.0f);
+    const bool simple = p.algorithm >= hole::algEarly;
+    struct Mark { float ms, level; bool tail, second; }; std::vector<Mark> marks[2];
+    if (p.algorithm == hole::algEarly)
+        for (int s = 0; s < 2; ++s) for (auto& e : p.early) if (e[s].level != 0) marks[s].push_back ({ (p.tap[hole::pre1][s].words + e[s].words) * p.timeScale * 0.025f, p.tap[hole::pre1][s].level * e[s].level, false, false });
+    if (p.algorithm == hole::algDual)
+        for (int s = 0; s < 2; ++s) for (int i = 0; i < 2; ++i) for (auto& e : hole::MonoSlot::echoes (p.dual.slot[i], s)) marks[s].push_back ({ e.words * 0.025f, e.gain * (i == 0 ? p.dual.out1[s] : 1.0f), e.tail, i == 1 });
+    if (simple) { maxMs = 120; for (auto& m : marks) for (auto& e : m) if (std::abs (e.level) > 0.03f) maxMs = jmax (maxMs, e.ms * 1.08f); }
+    maxMs = jmin (6000.0f, jmax (maxMs, 250.0f));
     auto a = r.reduced (16, 12); a.removeFromLeft (14);
     const float mid = a.getCentreY(), h = a.getHeight() * 0.5f - 12;
     auto X = [&] (float ms) { return a.getX() + a.getWidth() * ms / maxMs; };
     g.setFont (theme::font (11.0f));
-    const float st = maxMs > 1200 ? 250.0f : maxMs > 500 ? 100.0f : 50.0f;
+    const float st = maxMs > 3000 ? 1000.0f : maxMs > 1200 ? 250.0f : maxMs > 500 ? 100.0f : 50.0f;
     for (float m = 0; m < maxMs; m += st)
     {
         g.setColour (theme::lineSoft); g.drawVerticalLine ((int) X (m), a.getY(), a.getBottom());
@@ -43,14 +52,15 @@ void EchoMap::paint (Graphics& g)
     }
     g.setColour (theme::line); g.drawHorizontalLine ((int) mid, a.getX(), a.getRight());
     // primeros ecos de la cola, en tenue
-    std::array<std::vector<int>, 2> O; if (! gate) O = hole::Hall::firstEchoes (p.algorithm, p.size);
+    std::array<std::vector<int>, 2> O; if (! gate && ! simple) O = hole::Hall::firstEchoes (p.algorithm, p.size);
     const float aTail = p.muteTail ? 0.12f : 0.45f, aEarly = p.muteEarly ? 0.2f : 1.0f;      // lo silenciado se ve apagado
-    float w[6] {}; if (! gate) hole::Hall::tapWeights (p.algorithm, p.time, w);
+    float w[6] {}; if (! gate && ! simple) hole::Hall::tapWeights (p.algorithm, p.time, w);
     for (int s = 0; s < 2; ++s)
     {
         const Colour c = s ? cR : cL; const float dir = s ? 1.0f : -1.0f;
         auto stem = [&] (float ms, float lev, float thick, Colour col) { if (std::abs (lev) < 0.002f || ms > maxMs) return; const float y = mid + dir * h * jlimit (0.04f, 1.0f, std::sqrt (std::abs (lev))); g.setColour (col); g.drawLine (X (ms), mid, X (ms), y, thick); };
-        for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre, (int) hole::pre2nd, (int) hole::crossPre2 }) if (hole::tapExists (p.algorithm, t))
+        for (auto& e : marks[s]) stem (e.ms, e.level, e.tail ? 1.5f : 2.0f, (e.second ? c.interpolatedWith (theme::ink, 0.55f) : c).withAlpha (e.tail ? aTail * 1.4f : 0.85f * aEarly));
+        if (! simple) for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre, (int) hole::pre2nd, (int) hole::crossPre2 }) if (hole::tapExists (p.algorithm, t))
             for (size_t k = 0; k < O[(size_t) s].size(); ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) O[(size_t) s][k] * 0.025f, p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (aTail));
         if (gate)
         {
@@ -82,14 +92,16 @@ Knob::Knob (HoleProcessor& p, const String& id, const String& t) : title (t), at
 void Knob::resized() { slider.setBounds (getLocalBounds().withTrimmedTop (18)); }
 void Knob::paint (Graphics& g) { g.setColour (theme::mute); g.setFont (theme::font (12.5f)); g.drawText (title, getLocalBounds().removeFromTop (18), Justification::centred); }
 
-Number::Number (HoleProcessor& p, const String& id, Colour c) : col (c), att (p.apvts, id, *this)
+NumberBase::NumberBase (Colour c) : col (c)
 {
-    setSliderStyle (Slider::LinearBar); setName (id); setTitle (p.apvts.getParameter (id)->getName (64));
+    setSliderStyle (Slider::LinearBar); setVelocityBasedMode (true);
     setColour (Slider::textBoxTextColourId, theme::ink); setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack); setColour (Slider::textBoxBackgroundColourId, Colours::transparentBlack);
-    auto* q = p.apvts.getParameter (id); setDoubleClickReturnValue (false, q->getDefaultValue());
-    setVelocityBasedMode (true);
 }
-void Number::paint (Graphics& g)
+Number::Number (HoleProcessor& p, const String& id, Colour c) : NumberBase (c), att (p.apvts, id, *this)
+{
+    auto* q = p.apvts.getParameter (id); setName (id); setTitle (q->getName (64)); setDoubleClickReturnValue (false, q->getDefaultValue());
+}
+void NumberBase::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     g.setColour (theme::panel2); g.fillRoundedRectangle (r, 5);
@@ -100,8 +112,112 @@ void Number::paint (Graphics& g)
     else g.fillRect (b.withWidth (b.getWidth() * f));
 }
 
+// ───────── listas de ecos ─────────
+EcoList::EcoList (HoleProcessor& p, int q) : proc (p), set (q)
+{
+    table.rows = HoleProcessor::ecoCount (set);
+    for (int k = 0; k < table.rows; ++k) for (int s = 0; s < 2; ++s) for (int v = 0; v < 2; ++v)
+    {
+        auto* n = cells.add (new NumberBase (s ? cR : cL)); n->setName ("eco" + String (set) + "_" + String (k) + (s ? "r" : "l") + (v ? "n" : "t"));
+        n->setTitle ("Early Ref. " + String (k + 1) + (s ? " R" : " L") + (v ? " Level" : " Time"));
+        if (v) { n->setRange (-100, 100, 0.1); n->textFromValueFunction = [] (double x) { return String (x, 1).replaceCharacter ('.', ',') + " %"; }; }
+        else { n->setNormalisableRange ({ 0.025, 819.175, 0.025, 0.4 }); n->textFromValueFunction = [] (double x) { return String (x, 2).replaceCharacter ('.', ',') + " ms"; }; }
+        n->valueFromTextFunction = [] (const String& t) { return t.replaceCharacter (',', '.').retainCharacters ("-0123456789.").getDoubleValue(); }; n->updateText();
+        n->onValueChange = [this, n, k, s, v] { proc.setEco (set, k, s, v == 1, (float) (v ? n->getValue() * 0.01 : n->getValue() * 40)); if (v) cells[cells.indexOf (n) - 1]->setAlpha (n->getValue() != 0 ? 1.0f : 0.45f); };
+        table.addAndMakeVisible (n);
+    }
+    view.setViewedComponent (&table, false); view.setScrollBarsShown (true, false); view.setScrollBarThickness (10); addAndMakeVisible (view); refresh();
+}
+void EcoList::refresh()
+{
+    const int v = proc.ecoVersion.load(); if (v == seen) return;
+    seen = v; int i = 0;
+    for (int k = 0; k < table.rows; ++k) for (int s = 0; s < 2; ++s)
+    {
+        const float l = proc.eco (set, k, s, true);
+        if (! cells[i]->isMouseButtonDown()) cells[i]->setValue (proc.eco (set, k, s, false) * 0.025, dontSendNotification);
+        cells[i]->setAlpha (l != 0 ? 1.0f : 0.45f);
+        if (! cells[i + 1]->isMouseButtonDown()) cells[i + 1]->setValue (l * 100, dontSendNotification);
+        i += 2;
+    }
+}
+void EcoList::resized()
+{
+    view.setBounds (getLocalBounds().withTrimmedTop (18)); const int w = getWidth() - 12; table.setSize (w, table.rows * rowH);
+    const float c = (w - 30) / 4.0f; int i = 0;
+    for (int k = 0; k < table.rows; ++k) for (int q = 0; q < 4; ++q) cells[i++]->setBounds (30 + roundToInt (q * c), k * rowH, roundToInt (c) - 6, rowH - 3);
+}
+void EcoList::paint (Graphics& g)
+{
+    g.setFont (theme::font (12.0f)); const float c = (getWidth() - 42) / 4.0f;
+    for (int q = 0; q < 4; ++q) { g.setColour (q < 2 ? cL : cR); g.drawText (String (q < 2 ? "L" : "R") + (q & 1 ? "  nivel" : "  tiempo"), 30 + roundToInt (q * c), 0, roundToInt (c) - 6, 16, Justification::centred); }
+}
+void EcoList::Table::paint (Graphics& g)
+{
+    g.setColour (theme::mute); g.setFont (theme::font (11.0f)); for (int k = 0; k < rows; ++k) g.drawText (String (k + 1), 0, k * rowH, 24, rowH - 3, Justification::centredLeft);
+}
+
+// ───────── dobles ─────────
+SlotPanel::SlotPanel (HoleProcessor& p, int q) : proc (p), slot (q) { refresh(); }
+void SlotPanel::refresh()
+{
+    const int t = roundToInt (proc.apvts.getRawParameterValue ("s" + String (slot + 1) + "type")->load());
+    if (t != shown) build (t);
+    if (list != nullptr) list->refresh();
+    for (auto* c : cells) if (auto* b = dynamic_cast<Pill*> (c)) { const bool on = proc.apvts.getRawParameterValue (b->getName())->load() > 0.5f; b->setOn (on); b->setButtonText (b->getName().endsWith ("cph") ? (on ? "Invertida" : "Normal") : on ? u8 ("Al revés") : String ("Normal")); }
+}
+void SlotPanel::build (int type)
+{
+    using namespace hole; shown = type; atts.clear(); cells.clear(); list.reset(); labels.clear(); rowOf.clear(); colOf.clear();
+    struct R { const char* name; std::vector<int> f; };
+    static const std::vector<R> rows[numMonoTypes] {
+        { { u8"Reverb Time · High", { sTime, sHigh } }, { u8"Size · Spread", { sSize, sSpread } }, { "Predelay", { sPre1T, sPre1L } }, { "2nd Predelay", { sPre2T, sPre2L } }, { "Early Ref.", { sErTL, sErLL, sErTR, sErLR } }, { "Center Phase", { sPhase } } },
+        { { "Gate Time", { sGateL, sGateR } }, { "Envelope Form", { sFormL, sFormR } }, { u8"Dirección", { sRevL, sRevR } }, { "Envelope Time", { sEnvL, sEnvR } }, { u8"Release · Size · Spr.", { sRelease, sSize, sSpread } }, { "Predelay 1", { sPre1T, sPre1L } }, { "Predelay 2", { sPre2T, sPre2L } }, { "Early Ref.", { sErTL, sErLL, sErTR, sErLR } } },
+        { { "Predelay", { sPre1T, sPre1L } } },
+        { { "Tap 1", { sT1L, sL1L, sT1R, sL1R } }, { "Tap 2", { sT2L, sL2L, sT2R, sL2R } }, { "Feedback", { sFbT, sFbL } }, { "Rotate PEQ", { sPeqF, sPeqG, sPeqQ } }, { u8"Rot. Bass · Treble", { sRbF, sRbG, sRtF, sRtG } }, { "Bass", { sBfL, sBgL, sBfR, sBgR } }, { "Treble", { sTfL, sTgL, sTfR, sTgR } }, { "Dry Output", { sDryL, sDryR } } },
+        { { "Predelay", { sPre1T, sPre1L, sPfb } }, { u8"Pre. Bass · Treble", { sPbF, sPbG, sPtF, sPtG } }, { "Main In Predelay", { sMpL, sMpR } }, { "Main In Dry", { sMdL, sMdR } }, { "Feedback", { sFtL, sFlL, sFtR, sFlR } }, { "Feedback Bass", { sXbFL, sXbGL, sXbFR, sXbGR } }, { "Feedback Treble", { sXtFL, sXtGL, sXtFR, sXtGR } }, { "Dry Output", { sDryL, sDryR } } } };
+    auto put = [this] (Component* c, int row, int col) { cells.add (c); rowOf.add (row); colOf.add (col); addAndMakeVisible (c); };
+    auto side = [] (const String& n) { return n.endsWith (" L") ? cL : n.endsWith (" R") ? cR : theme::mute; };
+    for (auto& r : rows[type])
+    {
+        const int row = labels.size(); labels.add (u8 (r.name)); int col = 0;
+        for (int f : r.f)
+        {
+            const auto& i = fieldInfo (f); const String id = HoleProcessor::slotId (slot, f); const Colour c = side (i.name);
+            if (i.unit == 'f') { auto* b = new ComboBox(); b->addItemList ({ "Linear 1", "Linear 2", "Exp. 1", "Exp. 2" }, 1); b->setName (id); b->setTitle (i.name); put (b, row, col); atts.add (new AudioProcessorValueTreeState::ComboBoxAttachment (proc.apvts, id, *b)); }
+            else if (i.unit == 'b') { auto* b = new Pill ("Normal"); b->setName (id); b->colour = c; b->onClick = [this, id] { auto* q = proc.apvts.getParameter (id); q->beginChangeGesture(); q->setValueNotifyingHost (q->getValue() > 0.5f ? 0.0f : 1.0f); q->endChangeGesture(); }; put (b, row, col); }
+            else put (new Number (proc, id, c), row, col);
+            ++col;
+        }
+    }
+    if (type == monoEarly) { list = std::make_unique<EcoList> (proc, slot + 1); addAndMakeVisible (*list); }
+    // conexiones
+    auto line = [&] (const char* name, std::initializer_list<const char*> ids) { const int row = 100 + (labels.size()); labels.add (u8 (name)); int col = 0; for (auto* id : ids) { put (new Number (proc, id, side (proc.apvts.getParameter (id)->getName (64))), row, col++); } };
+    if (slot == 0) { line (u8"Entrada · Salida L, R", { "revl", "outl", "outr" }); line (u8"Envío a la 2", { "sndl", "sndr" }); }
+    else { line ("Entrada", { "revr" }); line ("Directo", { "dirl", "dirr" }); }
+    resized(); repaint();
+}
+void SlotPanel::resized()
+{
+    if (getWidth() == 0) return;
+    const int step = 27, lab = 132, n = labels.size(); const float c = (getWidth() - lab) / 4.0f;
+    for (int i = 0; i < cells.size(); ++i)
+    {
+        const int r = rowOf[i]; const int y = r >= 100 ? getHeight() - (n - (r - 100)) * step : r * step;
+        cells[i]->setBounds (lab + roundToInt (colOf[i] * c), y, roundToInt (c) - 6, step - 3);
+    }
+    if (list != nullptr) list->setBounds (0, step + 4, getWidth(), getHeight() - 3 * step - 14);
+}
+void SlotPanel::paint (Graphics& g)
+{
+    const int step = 27, n = labels.size(), conn = getHeight() - 2 * step;
+    g.setFont (theme::font (12.5f)); g.setColour (theme::ink);
+    for (int i = 0; i < n; ++i) g.drawText (labels[i], 0, i >= n - 2 ? conn + (i - n + 2) * step : i * step, 130, step - 3, Justification::centredLeft);
+    g.setColour (theme::line); g.drawHorizontalLine (conn - 3, 0, (float) getWidth());
+}
+
 // ───────── ventana ─────────
-HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), map (p)
+HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), map (p), ecoList (p, 0), slot1 (p, 0), slot2 (p, 1)
 {
     setLookAndFeel (&look);
     panel.draw = [this] (Graphics& g) { paintPanel (g); };
@@ -120,7 +236,13 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     nums.add (new Number (proc, "revl", cL)); nums.add (new Number (proc, "revr", cR));
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) for (int k = 0; k < 2; ++k) nums.add (new Number (proc, HoleProcessor::tapId (t, s, k == 1), s ? cR : cL));
     nums.add (new Number (proc, "gol", cL)); nums.add (new Number (proc, "gor", cR));
+    nums.add (new Number (proc, "ersend", cL)); nums.add (new Number (proc, "dirl", cL)); nums.add (new Number (proc, "dirr", cR));
     for (auto* n : nums) panel.addAndMakeVisible (n);
+    for (auto* c : { (Component*) &ecoList, (Component*) &slot1, (Component*) &slot2, (Component*) &type1, (Component*) &type2 }) panel.addChildComponent (c);
+    for (auto* t : { &type1, &type2 }) t->addItemList ({ "Plate", "Gate", "Early Reflection", "Delay 1", "Delay 2" }, 1);
+    type1.setName ("s1type"); type2.setName ("s2type"); type1.setTitle ("Reverb 1"); type2.setTitle ("Reverb 2");
+    typeAtt1 = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "s1type", type1); typeAtt2 = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "s2type", type2);
+    pans.add (new Number (proc, "panl", cL)); pans.add (new Number (proc, "panr", cR)); for (auto* n : pans) panel.addAndMakeVisible (n);
     for (int v = 0; v < 3; ++v)
     {
         const Colour c = v == 0 ? cL : v == 1 ? cR : theme::mute;
@@ -140,13 +262,13 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         for (auto [x, y] : { std::pair<int, int> { a, b }, { b, a } })
             nums[x]->onValueChange = [this, x = x, y = y] { if (link.isOn() && ! linking && (nums[x]->isMouseButtonDown() || nums[x]->hasKeyboardFocus (true))) { linking = true; nums[y]->setValue (nums[x]->getValue(), sendNotificationSync); linking = false; } };
     };
-    pair (0, 1); pair (2 + hole::numTaps * 4, 3 + hole::numTaps * 4); for (int t = 0; t < hole::numTaps; ++t) for (int k = 0; k < 2; ++k) pair (2 + t * 4 + k, 2 + t * 4 + 2 + k);
+    pair (0, 1); pair (2 + hole::numTaps * 4, 3 + hole::numTaps * 4); pair (5 + hole::numTaps * 4, 6 + hole::numTaps * 4); for (int t = 0; t < hole::numTaps; ++t) for (int k = 0; k < 2; ++k) pair (2 + t * 4 + k, 2 + t * 4 + 2 + k);
     link.setOn ((bool) proc.apvts.state.getProperty ("link", true));
     link.onClick = [this] { link.setOn (! link.isOn()); proc.apvts.state.setProperty ("link", link.isOn(), nullptr); };
     eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
-    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &preTab, &postTab }) panel.addAndMakeVisible (b);
+    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn, &preTab, &postTab }) panel.addAndMakeVisible (b);
     auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
-    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); };
+    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); }; earlyBtn.onClick = [alg] { alg (4); }; dualBtn.onClick = [alg] { alg (5); };
     auto tab = [this] (bool p) { showPre = p; for (auto* k : eq) k->setVisible (! p); for (auto* k : pre) k->setVisible (p); };
     preTab.onClick = [tab] { tab (true); }; postTab.onClick = [tab] { tab (false); };
     sysexBtn.onClick = [this] { openSysex(); };
@@ -161,13 +283,16 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
 
     const int b = 12; int y = 64;
     map.setBounds (b, y, W - 2 * b, 178);
-    presets.setBounds (418, 18, 262, 30); sysexBtn.setBounds (688, 18, 112, 30); note.setBounds (806, 18, W - 816, 30);
+    presets.setBounds (486, 18, 204, 30); sysexBtn.setBounds (696, 18, 104, 30); note.setBounds (806, 18, W - 816, 30);
     link.setBounds (470, 254, 130, 26); muteE.setBounds (312, 254, 150, 26); muteT.setBounds (1012, 254, 124, 26);
     arrange();
-    hallBtn.setBounds (172, 18, 56, 30); roomBtn.setBounds (232, 18, 56, 30); plateBtn.setBounds (292, 18, 56, 30); gateBtn.setBounds (352, 18, 56, 30);
+    { int x = 160; for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn }) { b->setBounds (x, 18, 50, 30); x += 54; } }
+    ecoList.setBounds (640, 284, 496, 282); slot1.setBounds (24, 290, 582, 276); slot2.setBounds (640, 290, 496, 276);
+    type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
+    for (int s = 0; s < 2; ++s) pans[s]->setBounds (1072, 620 + s * 44, 66, 24);
     eqBtn.setBounds (24, 590, 80, 30); preTab.setBounds (24, 630, 80, 28); postTab.setBounds (24, 664, 80, 28);
     for (int i = 0; i < eq.size(); ++i) for (auto* k : { eq[i], pre[i] }) k->setBounds (112 + i * 109, 590, 106, 116);
-    for (int i = 0; i < 2; ++i) out[i]->setBounds (904 + i * 120, 590, 116, 116);
+    for (int i = 0; i < 2; ++i) out[i]->setBounds (900 + i * 84, 590, 82, 116);
 
     setResizable (true, true); setResizeLimits (W * 6 / 10, H * 6 / 10, W * 2, H * 2); getConstrainer()->setFixedAspectRatio ((double) W / H);
     setSize (W, H); startTimerHz (30);
@@ -181,13 +306,19 @@ void HoleEditor::arrange()
     const bool gate = a == hole::algGate; const int co = 2 + hole::numTaps * 4;
     for (int i = 2; i < co; ++i) nums[i]->setVisible (hole::tapExists (a, (i - 2) / 4));
     for (int s = 0; s < 2; ++s) nums[co + s]->setVisible (gate);
+    const bool early = a == hole::algEarly, dual = a == hole::algDual;
+    for (int i = co + 2; i < co + 5; ++i) nums[i]->setVisible (early);
+    for (int s = 0; s < 2; ++s) nums[s]->setVisible (! dual);
+    ecoList.setVisible (early); link.setVisible (! dual);
+    for (auto* c : { (Component*) &slot1, (Component*) &slot2, (Component*) &type1, (Component*) &type2 }) c->setVisible (dual);
     int y = 306;
     for (auto& r : rows (a))
     {
         for (int s = 0; s < 2; ++s)
         {
             const int x = 250 + s * 178;
-            if (r.tap < 0) nums[r.tap == -1 ? s : co + s]->setBounds (x + 88, y, 80, h);
+            if (r.tap == -3) { if (s == 0) nums[co + 2]->setBounds (x + 88, y, 80, h); }
+            else if (r.tap < 0) nums[r.tap == -1 ? s : r.tap == -4 ? co + 3 + s : co + s]->setBounds (x + 88, y, 80, h);
             else for (int k = 0; k < 2; ++k) nums[2 + r.tap * 4 + s * 2 + k]->setBounds (x + k * 88, y, k ? 80 : 84, h);
         }
         y += step;
@@ -197,8 +328,9 @@ void HoleEditor::arrange()
     for (int i = 0; i < main.size(); ++i)
     {
         const String id = main[i]->slider.getName(); const int g = inGate.indexOf (id);
-        main[i]->setVisible (gate ? g >= 0 : id != "grel" && ! (a == hole::algPlate && id.startsWith ("bass")));
-        if (gate && g >= 0) main[i]->setBounds (638 + g * 101, 432, 98, 126);
+        main[i]->setVisible (early ? id == "scale" : dual ? false : gate ? g >= 0 : id != "grel" && ! (a == hole::algPlate && id.startsWith ("bass")));
+        if (early) main[i]->setBounds (24, 440, 122, 126);
+        else if (gate && g >= 0) main[i]->setBounds (638 + g * 101, 432, 98, 126);
         else main[i]->setBounds (640 + (i % 4) * 126, 290 + (i / 4) * 138, 122, 126);
     }
     for (int v = 0; v < 3; ++v)
@@ -246,7 +378,8 @@ void HoleEditor::timerCallback()
     map.repaint();
     auto raw = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load() > 0.5f; };
     const bool eOn = raw ("eq"), pOn = raw ("pre"); arrange();
-    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (shownAlgo == hole::algHall); roomBtn.setOn (shownAlgo == hole::algRoom); plateBtn.setOn (shownAlgo == hole::algPlate); gateBtn.setOn (shownAlgo == hole::algGate);
+    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (shownAlgo == hole::algHall); roomBtn.setOn (shownAlgo == hole::algRoom); plateBtn.setOn (shownAlgo == hole::algPlate); gateBtn.setOn (shownAlgo == hole::algGate); earlyBtn.setOn (shownAlgo == hole::algEarly); dualBtn.setOn (shownAlgo == hole::algDual);
+    if (shownAlgo == hole::algEarly) ecoList.refresh(); if (shownAlgo == hole::algDual) { slot1.refresh(); slot2.refresh(); }
     muteE.setOn (raw ("mutee")); muteT.setOn (raw ("mutet"));
     for (int v = 0; v < 3; ++v) { const bool r = proc.apvts.getRawParameterValue (HoleProcessor::gateId (v, 'd'))->load() > 0.5f; gateDir[v]->setOn (r); gateDir[v]->setButtonText (r ? u8 ("Al revés") : String ("Normal")); }
     preTab.setOn (showPre); postTab.setOn (! showPre);
@@ -266,9 +399,12 @@ void HoleEditor::paintPanel (Graphics& g)
     auto card = [&] (int x, int y, int w, int h) { g.setColour (theme::panel); g.fillRoundedRectangle ((float) x, (float) y, (float) w, (float) h, 8); };
     card (12, 250, 606, 322); card (626, 250, W - 638, 322); card (12, 580, 876, 132); card (896, 580, W - 908, 132);
     g.setFont (theme::font (14.0f, true)); g.setColour (theme::ink);
-    g.drawText ("Ecos", 24, 254, 200, 26, Justification::centredLeft); g.drawText (shownAlgo == hole::algGate ? "Gate" : "Cola", 640, 254, 200, 26, Justification::centredLeft);
+    const bool dual = shownAlgo == hole::algDual;
+    g.drawText (dual ? "Reverb 1" : shownAlgo == hole::algEarly ? "Entrada" : "Ecos", 24, 254, 200, 26, Justification::centredLeft); g.drawText (dual ? "Reverb 2" : shownAlgo == hole::algEarly ? "Early Reflections" : shownAlgo == hole::algGate ? "Gate" : "Cola", 640, 254, 200, 26, Justification::centredLeft);
     g.setFont (theme::font (12.0f));
-    for (int s = 0; s < 2; ++s)
+    g.setColour (theme::mute); g.drawText ("Cruce", 1072, 590, 66, 16, Justification::centred);
+    for (int s = 0; s < 2; ++s) { g.setColour (s ? cR : cL); g.drawText (s ? "R a L" : "L a R", 1072, 604 + s * 44, 66, 15, Justification::centred); }
+    if (! dual) for (int s = 0; s < 2; ++s)
     {
         g.setColour (s ? cR : cL); g.drawText (String (s ? "R" : "L") + "  tiempo", 250 + s * 178, 284, 84, 18, Justification::centred); g.drawText ("nivel", 338 + s * 178, 284, 80, 18, Justification::centred);
     }

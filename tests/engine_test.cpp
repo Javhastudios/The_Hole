@@ -3,6 +3,9 @@
 #include "dsp/FactoryHalls.h"
 #include "dsp/Reverb.h"
 #include <cstdio>
+#if defined (__SSE__)
+ #include <xmmintrin.h>
+#endif
 using namespace hole;
 static int bad = 0;
 static void check (bool ok, const char* t, double v = 0) { std::printf ("%s  %s (%.4f)\n", ok ? "bien" : "MAL ", t, v); if (! ok) ++bad; }
@@ -17,6 +20,9 @@ static double energy (const V& v, double fs, double a, double b) { double s = 0;
 
 int main()
 {
+   #if defined (__SSE__)
+    _mm_setcsr (_mm_getcsr() | 0x8040);      // como en el plugin: los numeros infimos se toman por cero
+   #endif
     for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {
         Reverb r; r.prepare (fs); auto p = factoryHalls()[0].p; p.eq.on = false; r.hall.setNow (p);
@@ -100,6 +106,47 @@ int main()
             for (float v : l) { const double c = std::abs (v - 2 * z + z2); (k > 2000 ? worst : base) = std::max (k > 2000 ? worst : base, c); z2 = z; z = v; }
         }
         check (worst < base * 6, "sin chasquidos al pulsar los mutes", worst / base);
+    }
+    auto at = [] (const V& v, double words) { float m = 0; const int c = (int) ((words / 40 + 2.807) * 48); for (int i = c - 2; i < c + 4; ++i) m = std::max (m, std::abs (v[(size_t) i])); return (double) m; };
+    {   // Early Reflection: cada eco en su sitio, por su lado, y el paso de CH1 a CH2
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algEarly; p.tap[pre1][0] = p.tap[pre1][1] = { 800, 1 }; p.early[0][0] = { 1, 1 }; p.early[5][0] = { 1200, 0.5f }; p.early[0][1] = { 400, 1 };
+        r.hall.setNow (p); V l, d; ir (r, 48000, false, 1, l, d);
+        check (at (l, 801) > 0.6 && std::abs (at (l, 2000) / at (l, 801) - 0.5) < 0.05 && energy (d, 48000, 0, 1) < 1e-12, "Early: ecos en su sitio", at (l, 2000));
+        p.earlySend = 1; r.hall.setNow (p); ir (r, 48000, false, 1, l, d); check (at (d, 1200) > 0.6, "Early: CH1 a CH2", at (d, 1200));
+    }
+    {   // Dobles: cada entrada a lo suyo, y la 1 hacia la 2
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algDual; auto& a = p.dual.slot[0]; auto& b = p.dual.slot[1];
+        a.type = monoDelay1; a.v[sT1L] = 4000; a.v[sL1L] = 1; a.v[sL1R] = 0; a.v[sL2L] = a.v[sL2R] = 0; a.v[sFbT] = 8000; a.v[sFbL] = 0.5f;
+        b.type = monoDelay2; b.v[sPre1T] = 2000; b.v[sFtL] = 6000; b.v[sFlL] = 0.5f; r.hall.setNow (p); V l, d; ir (r, 48000, false, 1.5, l, d);
+        check (at (l, 4000) > 0.6 && std::abs (at (l, 12000) / at (l, 4000) - 0.5) < 0.05 && energy (d, 48000, 0, 1.5) < 1e-12, "Delay 1: repite y se apaga", at (l, 12000));
+        ir (r, 48000, true, 1.5, l, d); check (at (l, 2000) > 0.6 && std::abs (at (l, 8000) / at (l, 2000) - 0.5) < 0.05, "Delay 2: lo alimenta la entrada derecha", at (l, 8000));
+        p.dual.send[0] = 1; p.dual.out1[0] = 0; r.hall.setNow (p); ir (r, 48000, false, 1.5, l, d); check (at (l, 4000) < 0.02 && at (l, 6000) > 0.6, "Dobles: la 1 alimenta a la 2", at (l, 6000));
+        p.pan[0] = 1; r.hall.setNow (p); ir (r, 48000, false, 1.5, l, d); check (at (l, 2000) > 0.6, "cruce de la entrada", at (l, 2000));
+        a = SlotParams(); a.type = monoGate; a.v[sGateL] = a.v[sGateR] = 4000; a.v[sRelease] = 10; b = SlotParams(); b.type = monoPlate; b.v[sTime] = 1; b.v[sHigh] = 1; p.pan[0] = 0; p.dual.send[0] = 0; p.dual.out1[0] = 1;
+        r.hall.setNow (p); ir (r, 48000, false, 1.5, l, d); check (energy (l, 48000, 0, 0.11) > 1e-2 && energy (l, 48000, 0.3, 1) < 1e-4 * energy (l, 48000, 0, 0.11), "Gate mono: corta", energy (l, 48000, 0, 0.11));
+        ir (r, 48000, true, 1.5, l, d); const double m = -60 * 0.5 / (10 * std::log10 (energy (l, 48000, 0.8, 1.2) / energy (l, 48000, 0.3, 0.7))); check (m > 0.8 && m < 1.4, "Plate mono: duracion", m);
+        p.muteEarly = p.muteTail = true; r.hall.setNow (p); ir (r, 48000, true, 1, l, d); check (energy (l, 48000, 0, 1) == 0, "Dobles: los dos mutes callan todo");
+    }
+    {   // Delay con todo al maximo: no crece. Y cambiar de tipo con sonido: sin chasquidos grandes ni NaN
+        Reverb r; r.prepare (48000); HallParams p; p.algorithm = algDual; for (auto& q : p.dual.slot) { q.type = monoDelay1; q.v[sFbT] = 300; q.v[sFbL] = 1; q.v[sPeqG] = q.v[sRbG] = q.v[sRtG] = 6; } p.dual.send[0] = 1; p.dual.slot[1].type = monoDelay2; p.dual.slot[1].v[sPfb] = -1; p.dual.slot[1].v[sFlL] = 1; p.dual.slot[1].v[sXbGL] = 6;
+        r.hall.setNow (p); V a (480), l (480), d (480); unsigned s = 3; double first = 0, last = 0;
+        for (int k = 0; k < 6000; ++k)
+        {
+            for (auto& v : a) { s = s * 1664525u + 1013904223u; v = k < 20 ? (float) ((int) s / 2147483648.0 * 0.1) : 0; }
+            r.process (a.data(), a.data(), l.data(), d.data(), 480); double m = 0; for (float v : l) { if (! std::isfinite (v)) m = 1e9; m = std::max (m, (double) std::abs (v)); }
+            if (k > 1000 && k < 2000) first = std::max (first, m);
+            if (k > 5000) last = std::max (last, m);
+        }
+        check (last <= first * 1.05 + 1e-9 && last < 100, "Delay al maximo: no crece", last / (first + 1e-12));
+        double worst = 0, base = 0, ph = 0; float z = 0, z2 = 0; HallParams q = factoryHalls()[1].p; q.dual = DualParams(); r.hall.setNow (q); r.reset();
+        for (int k = 0; k < 5000; ++k)
+        {
+            for (auto& v : a) { v = (float) (0.3 * std::sin (ph)); ph += 2 * 3.14159265 * 200 / 48000; }
+            if (k > 500 && k % 50 == 0) { q.algorithm = (k / 50) % numAlgorithms; q.dual.slot[0].type = (k / 100) % numMonoTypes; q.dual.slot[1].type = (k / 150) % numMonoTypes; q.early[0][0] = { 900, 0.5f }; q.tap[pre1][0] = { 500, 0.8f }; r.hall.set (q); }
+            r.process (a.data(), a.data(), l.data(), d.data(), 480);
+            for (float v : l) { const double c = std::isfinite (v) ? std::abs (v - 2 * z + z2) : 1e9; (k > 500 ? worst : base) = std::max (k > 500 ? worst : base, c); z2 = z; z = v; }
+        }
+        check (worst < 0.05, "cambiar de tipo sonando: sin golpes", worst);
     }
     for (int alg : { (int) algHall, (int) algPlate, (int) algGate })
     {   // extremos: nunca se descontrola ni da NaN

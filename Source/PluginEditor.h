@@ -26,14 +26,53 @@ private:
 };
 
 // Numero que se arrastra o se escribe
-class Number : public juce::Slider
+class NumberBase : public juce::Slider
 {
 public:
-    Number (HoleProcessor&, const juce::String& id, juce::Colour);
+    explicit NumberBase (juce::Colour);
     void paint (juce::Graphics&) override;
 private:
     juce::Colour col;
+};
+class Number : public NumberBase
+{
+public:
+    Number (HoleProcessor&, const juce::String& id, juce::Colour);
+private:
     juce::AudioProcessorValueTreeState::SliderAttachment att;
+};
+
+// Lista de ecos con scroll: tiempo y nivel de cada lado
+class EcoList : public juce::Component
+{
+public:
+    EcoList (HoleProcessor&, int set);
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    void refresh();                    // recoge los valores si han cambiado por otro lado
+private:
+    struct Table : juce::Component { int rows = 0; void paint (juce::Graphics&) override; };
+    static constexpr int rowH = 26;
+    HoleProcessor& proc; const int set; int seen = -1;
+    juce::Viewport view; Table table;
+    juce::OwnedArray<NumberBase> cells;
+};
+
+// Una de las dos reverbs de los dobles: los mandos cambian con el tipo
+class SlotPanel : public juce::Component
+{
+public:
+    SlotPanel (HoleProcessor&, int slot);
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    void refresh();
+private:
+    void build (int type);
+    HoleProcessor& proc; const int slot; int shown = -1;
+    juce::StringArray labels; juce::Array<int> rowOf;
+    juce::OwnedArray<juce::Component> cells; juce::Array<int> colOf;
+    juce::OwnedArray<juce::AudioProcessorValueTreeState::ComboBoxAttachment> atts;
+    std::unique_ptr<EcoList> list;
 };
 
 class HoleEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -59,13 +98,18 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
-    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
+    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
     juce::OwnedArray<Knob> main, eq, pre, out;
     juce::OwnedArray<Number> nums;     // reverb level, los 10 ecos (Hall y Room usan 7, Gate 4) y el nivel del centro del Gate
     juce::OwnedArray<Number> gateNums; // Gate: tiempo y envolvente de cada voz
     juce::OwnedArray<juce::ComboBox> gateForm;
     juce::OwnedArray<Pill> gateDir;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::ComboBoxAttachment> gateAtt;
+    EcoList ecoList;                   // Early Reflection
+    SlotPanel slot1, slot2;            // dobles
+    juce::ComboBox type1, type2;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> typeAtt1, typeAtt2;
+    juce::OwnedArray<Number> pans;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
     bool linking = false, showPre = false;

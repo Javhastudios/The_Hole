@@ -52,6 +52,18 @@ int main (int argc, char** argv)
     for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algPlate) { p.applyPreset (q); break; }
     { auto* q = p.apvts.getParameter ("algo"); q->setValueNotifyingHost (q->convertTo0to1 ((float) hole::algPlate)); } wait (200); shot (*ed, out.getChildFile ("5-plate.png"));
     { auto* k = find (*ed, p.tapId (hole::er3, 0, true)); const float a = p.current().tap[hole::er3][0].level; if (k) drag (k, 40, 0); check (k && k->isVisible() && p.current().tap[hole::er3][0].level != a, "Plate: el nivel de Early Ref. 3 se arrastra"); }
+    {   // Early Reflection y dobles
+        hole::HallParams e; e.algorithm = hole::algEarly; e.tap[hole::pre1][0] = e.tap[hole::pre1][1] = { 400, 1 }; for (int k = 0; k < 8; ++k) for (int i = 0; i < 2; ++i) e.early[k][i] = { 1 + k * 500 + i * 130, 1.0f / (float) (k + 1) };
+        p.applyPreset ({ "Early", e }); for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algEarly) { p.applyPreset (q); break; }
+        wait (250); shot (*ed, out.getChildFile ("8-early.png")); p.prepareToPlay (48000, 512); check (render (p, 1) > 0.01f, "Early suena");
+        auto* k = find (*ed, "eco0_0ln"); const float a0 = p.eco (0, 0, 0, true); if (k) drag (k, -40, 0); check (k && p.eco (0, 0, 0, true) != a0 && p.current().early[0][0].level != a0, "Early: un eco de la lista se arrastra");
+        p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (std::abs (q.eco (0, 0, 0, true) - p.eco (0, 0, 0, true)) < 0.002f && q.eco (0, 3, 1, false) == p.eco (0, 3, 1, false), "el proyecto guarda la lista de ecos"); }
+        hole::HallParams d; d.algorithm = hole::algDual; d.dual.send[0] = d.dual.send[1] = 0.3f; d.dual.slot[0].type = hole::monoDelay1; const char* names[5] { "plate", "gate", "early", "delay1", "delay2" };
+        p.applyPreset ({ "Doble", d }); wait (250); bool seen[5] {};
+        for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algDual && ! seen[q.p.dual.slot[0].type]) { const int t = q.p.dual.slot[0].type; seen[t] = true; p.applyPreset (q); wait (250); shot (*ed, out.getChildFile ("9-doble-" + String (names[t]) + ".png")); }
+        for (int t = 0; t < 5; ++t) { set ("s1type", (float) t); wait (120); p.prepareToPlay (48000, 512); const float g = render (p, 1); check (g >= 0 && g < 8 && p.current().dual.slot[0].type == t, "Reverb 1 de tipo " + String (names[t]) + ": " + String (g, 3)); if (p.imported.empty()) shot (*ed, out.getChildFile ("9-doble-" + String (names[t]) + ".png")); }
+        set ("s1type", 3); wait (120); k = find (*ed, "s1t1l"); const float b0 = p.current().dual.slot[0].v[hole::sT1L]; if (k) drag (k, 40, 0); check (k && p.current().dual.slot[0].v[hole::sT1L] != b0, "Doble: el tiempo del Delay se arrastra");
+    }
     {   // Gate: un preset del SysEx si lo hay, mandos propios y mutes
         hole::HallParams g; g.algorithm = hole::algGate; for (int i = 0; i < 2; ++i) { g.tap[hole::pre1][i] = { 1200, 1 }; g.tap[hole::crossPre][i] = { 842, 1 }; }
         g.size = 1.8f; g.spread = 0.5f; p.applyPreset ({ "Gate", g }); for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algGate) { p.applyPreset (q); break; }

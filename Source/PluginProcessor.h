@@ -42,6 +42,15 @@ public:
 
     static juce::String tapId (int tap, int side, bool level) { return "t" + juce::String (tap) + (side ? "r" : "l") + (level ? "n" : "t"); }
     static juce::String gateId (int voice, char what) { return juce::String ("g") + juce::String::charToString (what) + "lrc"[voice]; }   // what: t tiempo, f forma, d direccion, e envolvente
+    static juce::String slotId (int slot, int field) { return "s" + juce::String (slot + 1) + hole::fieldInfo (field).id; }
+    static float slotScale (int field) { const char u = hole::fieldInfo (field).unit; return u == 't' ? 0.025f : u == '%' ? 100.0f : 1.0f; }     // del motor al mando
+
+    // Listas de ecos: 0 Early Reflection (48), 1 y 2 las de los dobles (23). Se guardan con el proyecto; no son parametros del DAW
+    static int ecoCount (int set) { return set == 0 ? hole::kEarly : hole::kMonoEarly; }
+    float eco (int set, int k, int side, bool level) const { return ecos[(size_t) set][(size_t) k][(size_t) side][level ? 1 : 0].load(); }
+    void setEco (int set, int k, int side, bool level, float v);
+    std::atomic<int> ecoVersion { 0 };
+
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<float> meter[2] { 0, 0 };
 
@@ -51,8 +60,13 @@ private:
     float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
     hole::Reverb reverb;
-    std::array<std::atomic<float>*, 96> all {};
-    std::array<float, 96> last {};
+    std::array<std::atomic<float>*, 320> all {};
+    std::array<float, 320> last {};
+    std::atomic<float> ecos[3][hole::kEarly][2][2];
+    int lastEco = -1;
+    std::array<std::array<std::atomic<float>*, hole::numSlotFields>, 2> slotV {};
+    std::array<std::atomic<float>*, 2> slotType {}, panV {}, dirV {}, sndV {}, out1V {};
+    std::atomic<float>* erSend;
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
     std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT;

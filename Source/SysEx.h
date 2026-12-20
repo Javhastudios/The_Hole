@@ -35,6 +35,75 @@ inline std::string cleanName (const uint8_t* d, int n)
 inline float hz (int i) { return (float) (1000.0 * std::pow (2.0, (i - 40) / 6.0)); }
 inline float seconds (int i) { return i <= 100 ? i * 0.1f : (float) (i - 90); }
 
+inline int word16 (const uint8_t* q) { return (q[0] << 8) | q[1]; }
+inline float level16 (const uint8_t* q) { const int v = word16 (q); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); }
+
+inline void readEarly (const uint8_t* r, hole::HallParams& p)
+{
+    p.algorithm = hole::algEarly; p.earlySend = level16 (r + 0x10);
+    for (int s = 0; s < 2; ++s)
+    {
+        p.direct[s] = level16 (r + 2 * s); p.reverbLevel[s] = 1; const float rev = level16 (r + 4 + 2 * s);
+        p.tap[hole::pre1][s] = { std::clamp (word16 (r + 8 + 2 * s), 1, 32767), level16 (r + 12 + 2 * s) * rev };
+        for (int k = 0; k < hole::kEarly; ++k) p.early[k][s] = { std::clamp (word16 (r + 0x12 + 8 * k + 2 * s), 1, 32767), level16 (r + 0x16 + 8 * k + 2 * s) };
+    }
+}
+
+inline void readSlot (const uint8_t* b, int type, hole::SlotParams& q)
+{
+    using namespace hole; q = SlotParams(); q.type = type; float* v = q.v;
+    auto t = [&] (int f, int at) { v[f] = std::clamp ((float) word16 (b + at), 1.0f, fieldInfo (f).hi); }; auto l = [&] (int f, int at) { v[f] = level16 (b + at); };
+    auto f = [&] (int id, int at) { v[id] = std::clamp (hz (b[at]), fieldInfo (id).lo, fieldInfo (id).hi); }; auto g = [&] (int id, int at) { v[id] = std::clamp ((b[at] - 120) / 10.0f, -12.0f, 6.0f); };
+    static constexpr float qs[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 17.31f };
+    if (type == monoPlate)
+    {
+        v[sTime] = std::clamp (seconds (word16 (b + 8)), 0.3f, 99.0f); t (sPre1T, 10); l (sPre1L, 12); t (sPre2T, 14); l (sPre2L, 16);
+        for (int s = 0; s < 2; ++s) { t (sErTL + s, 18 + 2 * s); l (sErLL + s, 22 + 2 * s); }
+        v[sHigh] = std::clamp (word16 (b + 26) / 256.0f, 0.004f, 1.0f); v[sSpread] = std::clamp ((b[28] - 10) * 0.1f, 0.5f, 1.5f); v[sSize] = std::clamp ((b[29] - 10) * 0.1f, 0.5f, 1.5f); v[sPhase] = b[30] & 0x80 ? 1.0f : 0.0f;
+    }
+    else if (type == monoGate)
+    {
+        for (int s = 0; s < 2; ++s)
+        {
+            t (sGateL + s, 8 + 2 * s); const int e = word16 (b + 12 + 2 * s); v[sFormL + s] = (float) (e & 3); v[sRevL + s] = e & 0x8000 ? 1.0f : 0.0f;
+            v[sEnvL + s] = std::clamp (word16 (b + 16 + 2 * s), 1, 9999) * 0.01f; t (sErTL + s, 30 + 2 * s); l (sErLL + s, 34 + 2 * s);
+        }
+        v[sRelease] = (float) std::clamp (word16 (b + 20), 1, 20) * 5.0f; t (sPre1T, 22); l (sPre1L, 24); t (sPre2T, 26); l (sPre2L, 28);
+        v[sSpread] = std::clamp (b[38] * 0.1f, 0.5f, 2.5f); v[sSize] = std::clamp (b[39] * 0.1f, 0.5f, 2.5f);
+    }
+    else if (type == monoEarly)
+    {
+        t (sPre1T, 8); l (sPre1L, 10);
+        for (int k = 0; k < kMonoEarly; ++k) for (int s = 0; s < 2; ++s) q.early[k][s] = { std::clamp (word16 (b + 12 + 8 * k + 2 * s), 1, 32767), level16 (b + 16 + 8 * k + 2 * s) };
+    }
+    else if (type == monoDelay1)
+    {
+        for (int s = 0; s < 2; ++s)
+        {
+            t (sT1L + s, 8 + 2 * s); l (sL1L + s, 12 + 2 * s); t (sT2L + s, 16 + 2 * s); l (sL2L + s, 20 + 2 * s);
+            f (sBfL + s, 36 + s); g (sBgL + s, 38 + s); f (sTfL + s, 40 + s); g (sTgL + s, 42 + s); l (sDryL + s, 44 + 2 * s);
+        }
+        t (sFbT, 24); l (sFbL, 26); f (sPeqF, 28); g (sPeqG, 29); v[sPeqQ] = qs[b[30] & 7]; f (sRbF, 32); g (sRbG, 33); f (sRtF, 34); g (sRtG, 35);
+    }
+    else
+    {
+        t (sPre1T, 8); l (sPre1L, 10); l (sPfb, 12); f (sPbF, 14); g (sPbG, 15); f (sPtF, 16); g (sPtG, 17);
+        for (int s = 0; s < 2; ++s)
+        {
+            l (sMpL + s, 18 + 2 * s); l (sMdL + s, 22 + 2 * s); t (sFtL + s, 26 + 2 * s); l (sFlL + s, 30 + 2 * s);
+            f (sXbFL + s, 34 + s); g (sXbGL + s, 36 + s); f (sXtFL + s, 38 + s); g (sXtGL + s, 40 + s); l (sDryL + s, 42 + 2 * s);
+        }
+    }
+}
+
+// Reverb 1: nivel de entrada de cada lado y lo que manda a la 2. Reverb 2: sonido directo y salida de la 1
+inline void readDual (const uint8_t* r, int type1, int type2, size_t size1, hole::HallParams& p)
+{
+    const uint8_t* b = r + size1;
+    for (int s = 0; s < 2; ++s) { p.reverbLevel[s] = level16 (r + 2 * s); p.dual.send[s] = level16 (r + 4 + 2 * s); p.direct[s] = level16 (b + 2 * s); p.dual.out1[s] = level16 (b + 4 + 2 * s); }
+    readSlot (r, type1, p.dual.slot[0]); readSlot (b, type2, p.dual.slot[1]);
+}
+
 // Un preset: ALG 4, LCL.MIDI 12, INPUT 16, PRE-EF 0-22, OUTPUT 16, POST-EF 0-22, reverb, fecha 2, nombre 47, suma 1
 inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
 {
@@ -42,20 +111,30 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     if (n < 98 || d[1] > 13 || d[2] > 6 || d[3] > 7) return false;
     out.algorithm = d[1]; out.name = cleanName (d + n - tail + 2, 46);
     const bool room = d[1] == 2, plate = d[1] == 3, gate = d[1] == 4;
-    const size_t size = plate ? 0x60 : gate ? 0x44 : 0x4A;
-    out.ready = d[1] >= 1 && d[1] <= 4 && n >= 48 + size + tail;   // Hall, Room, Plate y Gate
+    static constexpr size_t monoSize[5] { 0x20, 0x28, 0xC4, 0x30, 0x2E };     // Plate, Gate, Early Reflection, Delay 1 y Delay 2
+    const int second = d[0] & 0x7f; const bool early = d[1] == 5, dual = d[1] >= 9 && second >= 9 && second <= 13;
+    const size_t size = dual ? monoSize[d[1] - 9] + monoSize[second - 9] : early ? 0x192 : plate ? 0x60 : gate ? 0x44 : 0x4A;
+    out.ready = (dual || (d[1] >= 1 && d[1] <= 5)) && n >= 48 + size + tail;
     if (! out.ready) return true;
     const uint8_t* r = d + n - tail - size;
     auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
     auto level = [&] (int at) { const int v = word (r + at); return (float) (std::min (v & 0x7fff, 1024) / 1024.0 * (v & 0x8000 ? -1 : 1)); };
     hole::HallParams p; p.algorithm = gate ? hole::algGate : plate ? hole::algPlate : room ? hole::algRoom : hole::algHall;
     // orden en la maquina. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
+    for (int s = 0; s < 2; ++s) p.pan[s] = std::min (1.0f, word (d + 20 + 2 * s) / 1024.0f);
+    const float inLevel[2] { std::min (1.0f, word (d + 16) / 1024.0f), std::min (1.0f, word (d + 18) / 1024.0f) };
+    if (early || dual)
+    {
+        if (early) readEarly (r, p); else { p.algorithm = hole::algDual; readDual (r, d[1] - 9, second - 9, monoSize[d[1] - 9], p); }
+        for (int s = 0; s < 2; ++s) p.reverbLevel[s] *= inLevel[s];
+    }
+    else {
     const std::vector<int> order = gate ? std::vector<int> { hole::pre1, hole::pre2, hole::crossPre, hole::er1 } : plate ? std::vector<int> { hole::pre1, hole::pre2, hole::pre2nd, hole::crossPre, hole::crossPre2, hole::er1, hole::er2, hole::er3, hole::er2nd, hole::crossEr }
                                          : std::vector<int> { hole::pre1, hole::pre2, hole::crossPre, hole::er1, hole::er2, hole::er2nd, hole::crossEr };
     const int first = gate ? 0x20 : 0x0A;
     for (int s = 0; s < 2; ++s)
     {
-        p.reverbLevel[s] = level (4 + 2 * s);
+        p.reverbLevel[s] = level (4 + 2 * s) * inLevel[s];
         for (int k = 0; k < (int) order.size(); ++k)
             p.tap[order[(size_t) k]][s] = { std::clamp (word (r + first + 8 * k + 2 * s), 1, 32767), level (first + 4 + 8 * k + 2 * s) };
     }
@@ -77,6 +156,7 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     const uint8_t spreadRaw = e2[gate ? 2 : plate ? 4 : 6], sizeRaw = e2[gate ? 3 : plate ? 5 : 7];
     const int zero = room || gate ? 0 : 10;   // Hall y Plate: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
     p.spread = std::clamp ((spreadRaw - zero) * 0.1f, 0.5f, hole::maxSpread (p.algorithm)); p.size = std::clamp ((sizeRaw - zero) * 0.1f, 0.5f, hole::maxSize (p.algorithm));
+    }
     static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
     auto lev = [] (int v) { return (v - 120) / 10.0f; };
     auto stereoEq = [&] (const uint8_t* e) { return hole::EqParams { e[0] != 0, hz (e[2]), lev (e[4]), hz (e[10]), lev (e[12]), q[e[14] & 7], hz (e[6]), lev (e[8]) }; };

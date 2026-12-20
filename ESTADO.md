@@ -6,6 +6,21 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como la Sony DPS-R7, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.6.0 (20/12/2026): Early Reflection y dobles. Ya están todos los tipos de reverb de la R7
+- **Early Reflection:** 48 ecos por lado, sin cola, con Predelay, paso de CH1 a CH2 y sonido directo. Error frente a la toma del 5: de −35 a −37 dB.
+- **Dobles:** dos reverbs mono a la vez (Plate, Gate, Early Reflection, Delay 1 o Delay 2 en cada hueco). La entrada izquierda va a la 1 y la derecha, a la 2; la 1 puede alimentar además
+  a la 2. Medidos con los presets 6, 7, 76 y 82: de −29 a −38 dB. Motor en `Mono.h`.
+  - **Plate mono:** tres líneas (LA a la izquierda, LB a la derecha, RB al centro), cada una vuelve a sí misma. Difusores de entrada del lado izquierdo. El último eco de RB falta cuando no cabe.
+  - **Gate mono:** las listas L y R del Gate, con 14 ecos más el final, y una sola cadena de Spread por lado.
+  - **Delay 1:** una línea, dos salidas por lado y vuelta con PEQ, graves y agudos. **Delay 2:** un predelay con su vuelta, y un delay por lado.
+- **Cruce de la entrada** (Input Pan de la R7), en todos los tipos: 50 y 50 la convierte en mono. Con él se lee también el nivel de entrada.
+- Los tiempos viven ahora en `Tables.h`, con las posiciones 6, 8 y 21 nuevas (en parte). Al cambiar de tipo, fundido de 5 ms.
+- Las listas de ecos se guardan con el proyecto, pero no son parámetros del DAW (son 94 ecos por lado).
+- Mutes: Reflexiones calla los ecos sueltos, los Delay, las Early Reflections y el sonido directo; Cola, los Plate y los Gate. Solo callan lo que sale: la reverb 1 sigue alimentando a la 2.
+- Con los 100 de fábrica suenan 97. Los otros tres (93, 96 y 98) son solo efectos.
+- **Sin medir:** los filtros de la vuelta de los Delay (se usan los mismos shelving y la misma campana del ecualizador), Center Phase invertida (se invierte en la derecha), Early Reflection mono,
+  CH1 a CH2, Direct Level y el paso a la 2 con niveles distintos de 100 %. En los Delay, lo que vuelve se limita para que nunca crezca; la R7 quizá lo permita.
+
 ## Versión 0.5.0 (19/12/2026): Gate, mutes y tabla de tiempos única
 - **Gate**, sacado de diez tomas del usuario. No tiene nada que vuelva: son tres reverbs cortas (izquierda, derecha y centro), cada una una lista fija de 18 ecos más uno
   final en el Gate Time, y luego la caja Spread. Error en los cuatro recorridos: de −32 a −39 dB. Early Ref. va directa a la salida.
@@ -75,9 +90,9 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - El ecualizador de la R7 tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. Early Reflection (toma del 5), Delay 1 y 2, y los dobles mono. Tomas opcionales pedidas: 6, 7 (dobles mono), 76 (Delay 1), 82 (Delay 2).
-2. El exciter: hay toma del 4 con él al +25 % y a 0.
-3. Efectos de antes y después. 4. Presets propios y aspecto definitivo.
+1. Efectos de antes y después: exciter (hay toma del 4 con él al +25 % y a 0), phaser, flanger, gate y autopan.
+2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`): segundo ecualizador, propiedades de Blackhole y Turbo reverb. No empezar hasta que las pida.
+3. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 
 ## Pruebas
