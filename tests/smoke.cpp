@@ -85,11 +85,11 @@ int main (int argc, char** argv)
     }
     {   // Efectos: cada tipo suena, su panel se ve y sus mandos responden; ecualizador por lados
         auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (200); };
-        p.applyPreset (p.factory[1]); click ("pagefx"); const char* first[7] { "", "xbrate", "xbfb", "xbexl", "xbexm", "xbthr", "xbmax" }; const int field[7] { 0, hole::fRate, hole::fFb, hole::fExcL, hole::fExcM, hole::fThresh, hole::fMax };
+        p.applyPreset (p.factory[1]); set ("xbrate", 0.5f); click ("pagefx"); const char* first[7] { "", "xbrate", "xbfb", "xbexl", "xbexm", "xbthr", "xbmax" }; const int field[7] { 0, hole::fRate, hole::fFb, hole::fExcL, hole::fExcM, hole::fThresh, hole::fMax };
         for (int t = 1; t < hole::numFxTypes; ++t)
         {
             set ("xbtype", (float) t); wait (200); p.prepareToPlay (48000, 512); const float g = render (p, 1.5); check (g > 0.01f && g < 8, "efecto " + p.fxNames()[t] + ": suena, pico " + String (g, 3));
-            auto* k = find (*ed, first[t]); const float a = p.current().fx[1].v[field[t]]; if (k) drag (k, t == 6 || t == 3 ? -40 : 40, 0); check (k && k->isShowing() && p.current().fx[1].v[field[t]] != a, p.fxNames()[t] + ": un mando se arrastra");
+            auto* k = find (*ed, first[t]); const float a = p.current().fx[1].v[field[t]]; if (k) drag (k, t == 6 || t == 3 ? -60 : 60, 0); check (k && k->isShowing() && p.current().fx[1].v[field[t]] != a, p.fxNames()[t] + ": un mando se arrastra");
             shot (*ed, out.getChildFile ("10-efecto-" + String (t) + ".png"));
         }
         {   // Entrada: abre un gate que con la senal baja no se abria, y no toca el original

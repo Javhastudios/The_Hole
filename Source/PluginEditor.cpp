@@ -337,7 +337,8 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         PopupMenu m; m.setLookAndFeel (&look); const bool user = proc.presetIsUser;
         m.addItem (doSaveAs, u8 ("Guardar como…")); m.addItem (doRename, u8 ("Cambiar el nombre…"), user); m.addItem (doRemove, u8 ("Borrar…"), user); m.addSeparator();
         m.addItem (doFolder, "Abrir la carpeta de mis presets"); m.addItem (doSysex, u8 ("Abrir SysEx…"));
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (moreBtn), [safe = Component::SafePointer<HoleEditor> (this)] (int r) { if (safe != nullptr && r > 0) safe->action (r); });
+        const Component::SafePointer<HoleEditor> safe (this);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (moreBtn), [safe] (int r) { if (safe != nullptr && r > 0) safe->action (r); });
     };
     presets.onChange = [this] { if (const int i = presets.getSelectedId(); i > 0) choose (i); };
     proc.restoreSysex(); fillPresets();
