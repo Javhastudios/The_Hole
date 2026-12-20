@@ -6,6 +6,16 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.8.2 (20/12/2026): más tiempos medidos
+Seis tomas nuevas del usuario (presets 18, 19, 27, 43, 64 y 85), con la pista de siempre y solo reverb.
+- **Spread 1,4 y 1,3** de Hall (y del Plate, que usa la mitad): los doce difusores de cada uno, medidos con el 19 y el 27. El 19 pasa de no parecerse a −28,6 dB; el 27, a −20 dB.
+  Arregla también 23, 29, 32, 33, 87, 89, 51, 52, 56 y 97 en su parte de Spread.
+- **Size 0,9 del Hall** (posición 19): las cuatro líneas, medidas con el 18. Pasa de −6 a −19 dB.
+- La tabla de tiempos tiene ahora 18 posiciones (se añaden la 9, 12, 17, 19 y 23).
+- **Sin cerrar:** el 85 (Size y Spread 0,7) y el 43 (Room, Size 1,2 y Spread 0,9) encajan en sus primeros ecos, pero no en el resto de la cola: algo más cambia ahí (volumen de cada eco o
+  fuerza de los difusores con colas muy cortas). Se dejan calculados. El 64 ya coincidía (−24,7 dB): Size 1,6 del Gate no necesitaba cambios.
+- Visto de paso: con un ecualizador encendido, el hardware retrasa todo una palabra (0,025 ms). No se imita: no se oye.
+
 ## Versión 0.8.1 (20/12/2026): Autopan completo, cierre del gate y Spread 1,1 del Plate
 Medido con seis tomas del usuario (preset 63 y cinco del 69).
 - **Autopan:** ondas Especial 1 (t²) y Especial 2 (t·(2 − t)), con t = triángulo de 0 a 1. **Disparo** (Trigger, Trigger Threshold, LFO Step, LFO Start): el barrido espera en LFO Start y, al llegar al umbral,
@@ -128,7 +138,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
   El archivo no se guarda con el proyecto: solo los ajustes del preset elegido. No subir aquí volcados de presets de terceros.
 
 ## Provisional, por confirmar con tomas nuevas
-- **Size y Spread a 0,6, 0,7, 0,9, 1,1 y 1,3:** calculados, sin medir.
+- **Size y Spread a 0,6, 0,7 y 1,3 (Size), 0,6, 0,7 y 0,9 (Spread):** calculados, sin medir.
 - **Rotate Bass:** escala sacada de +0,5, +0,6 y +2,0 dB. Valores negativos o altos, sin comprobar.
 - **Pesos de las seis salidas de cada línea:** medidos a 2,0 y 2,4 s; en medio se interpola y fuera se mantienen.
 - **Cross Early Ref.:** cruza de verdad (comprobado en Nemo, de tipo Room); el valor de cada canal es lo que sale por él.
