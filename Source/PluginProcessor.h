@@ -1,6 +1,6 @@
 #pragma once
 #include "SysEx.h"
-#include "dsp/FactoryHalls.h"
+#include "dsp/Presets.h"
 #include "dsp/Reverb.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -30,14 +30,26 @@ public:
     void setStateInformation (const void*, int) override;
 
     // Presets: los de fabrica y los que vengan de un SysEx del hardware
-    struct Preset { juce::String name; hole::HallParams p; bool usable = true, otherEffects = false; };
-    std::vector<Preset> factory, imported;
+    struct Preset { juce::String name; hole::HallParams p; bool usable = true, otherEffects = false; juce::String family; };
+    std::vector<Preset> own, factory, imported;          // los de The Hole, los tres halls medidos y los del SysEx
     juce::String importedFrom, presetName;
     bool loadSysex (const juce::File&, juce::String& message);
     // El ultimo SysEx abierto se copia aqui y vuelve a estar en la lista la proxima vez
     static juce::File sysexFolder() { return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("The Hole/SysEx"); }
     void restoreSysex();
     void applyPreset (const Preset&);
+
+    // Presets del usuario: un archivo por preset. No llevan Mezcla, Entrada, Salida, mutes ni sus volumenes: esos se quedan como esten
+    static juce::File& userFolder() { static juce::File f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("The Hole/Presets"); return f; }
+    static juce::File userFile (const juce::String& name) { return userFolder().getChildFile (name + ".thehole"); }
+    static juce::String cleanPresetName (const juce::String& t) { return juce::File::createLegalFileName (t.trim()).trim().trimCharactersAtStart (".").substring (0, 60).trim(); }
+    static juce::StringArray userPresets();
+    bool saveUser (const juce::String& name);
+    bool loadUser (const juce::String& name);
+    bool renameUser (const juce::String& from, const juce::String& to);
+    bool deleteUser (const juce::String& name);          // a la papelera
+    bool presetIsUser = false;
+    bool edited() const { return clean != snapshot(); }  // se ha movido algo desde que se eligio
     hole::HallParams current() const;
 
     static juce::String tapId (int tap, int side, bool level) { return "t" + juce::String (tap) + (side ? "r" : "l") + (level ? "n" : "t"); }
@@ -64,6 +76,9 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void setParam (const juce::String& id, float v);
+    std::vector<float> snapshot() const; std::vector<float> clean;
+    juce::StringArray presetIds;                         // los parametros que guarda un preset
+    juce::String ecosText (int set) const; void ecosFromText (int set, const juce::String&);
     float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
     hole::Reverb reverb;

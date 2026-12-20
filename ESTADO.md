@@ -6,6 +6,12 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.8.0 (20/12/2026): 50 presets propios y guardar los del usuario
+- **50 presets de The Hole** (`Source/dsp/Presets.h`), en siete familias: Salas, Halls, Plates, Golpes, Gigantes, Turbo y Movimiento. Valores y nombres inventados por Claude; ajustados midiendo (volumen, duración
+  por zonas, color, parecido entre lados), no de oído. Todos suenan igual de fuertes con batería y acordes, con 1 dB de margen. Los tres halls medidos siguen y suenan entre 2 y 6 dB más fuertes.
+- **Presets del usuario:** un archivo `.thehole` por preset en `Documentos/The Hole/Presets`. Guardar, Guardar como, cambiar el nombre y borrar (a la papelera). No llevan Mezcla, Entrada, Salida, mutes ni sus volúmenes.
+- Flechas para pasar de uno a otro y un asterisco cuando se ha movido algo. "Abrir SysEx…" está ahora en el menú "Más…".
+
 ## Versión 0.7.2 (20/12/2026): volumen de reflexiones y de cola
 - Un volumen al lado de cada mute, de −inf a +12 dB, con el mismo reparto que los mutes. Pedido por el usuario. A 0 dB no cambia nada. Tampoco cambia con el preset.
 - El usuario da por buenos los mutes y el turbo (Delay 1 que alimenta a un Plate en Doble).
@@ -119,7 +125,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 ## Lo siguiente
 1. Que el usuario siga probando los efectos.
 2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`): segundo ecualizador, propiedades de Blackhole y Turbo reverb. No empezar hasta que las pida.
-3. Presets propios y aspecto definitivo.
+3. Aspecto definitivo. Ajustar los 50 presets con lo que diga el usuario de oído.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 
 ## Pruebas

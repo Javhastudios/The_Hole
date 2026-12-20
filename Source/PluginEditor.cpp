@@ -260,7 +260,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     panel.draw = [this] (Graphics& g) { paintPanel (g); };
     panel.setSize (W, H); addAndMakeVisible (panel);
     panel.addAndMakeVisible (map);
-    panel.addAndMakeVisible (presets); panel.addAndMakeVisible (sysexBtn); panel.addAndMakeVisible (link); panel.addAndMakeVisible (eqBtn); panel.addAndMakeVisible (note);
+    panel.addAndMakeVisible (presets); for (auto* b : { &prevBtn, &nextBtn, &saveBtn, &moreBtn }) panel.addAndMakeVisible (b); panel.addChildComponent (nameBox); panel.addAndMakeVisible (link); panel.addAndMakeVisible (eqBtn); panel.addAndMakeVisible (note);
     presets.setTitle ("Preset"); note.setFont (theme::font (12.5f)); note.setColour (Label::textColourId, theme::mute);
 
     for (auto& k : { std::pair<const char*, const char*> { "time", "Reverb Time" }, { "size", "Size" }, { "spread", "Spread" }, { "scale", "Time Scale" }, { "high", "Rotate High" }, { "basshz", "Rotate Bass Freq" }, { "bassdb", "Rotate Bass Level" }, { "presence", "Presence" }, { "grel", "Release Form" } })
@@ -320,19 +320,31 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         flip (i + "link"); showStrip();
     };
     eqSide.onClick = [this] { eqRight = ! eqRight; showStrip(); };
-    sysexBtn.onClick = [this] { openSysex(); };
-    presets.onChange = [this]
+    presets.setName ("presets"); saveBtn.setName ("guardar"); moreBtn.setName ("mas"); prevBtn.setName ("anterior"); nextBtn.setName ("siguiente"); nameBox.setName ("nombre");
+    prevBtn.setTitle ("Preset anterior"); nextBtn.setTitle ("Preset siguiente"); nameBox.setTitle ("Nombre del preset");
+    nameBox.setFont (theme::font (14.0f)); nameBox.setJustification (Justification::centredLeft); nameBox.setIndents (10, 0); nameBox.setInputRestrictions (60);
+    nameBox.onReturnKey = [this] { answer (true); }; nameBox.onEscapeKey = [this] { answer (false); }; nameBox.onTextChange = [this] { replaceOk = false; };
+    prevBtn.onClick = [this] { step (-1); }; nextBtn.onClick = [this] { step (1); };
+    saveBtn.onClick = [this]
     {
-        const int i = presets.getSelectedId(); if (i <= 0) return;
-        const auto& q = i >= 1000 ? proc.imported[(size_t) (i - 1000)] : proc.factory[(size_t) (i - 1)];
-        proc.applyPreset (q); shown = q.name;
-        note.setText (q.otherEffects ? u8 ("En el hardware su Autopan lleva una onda o un disparo que The Hole no tiene.") : String(), dontSendNotification); noteTicks = 300;
+        if (asking != Ask::none) answer (true);
+        else if (proc.presetIsUser && HoleProcessor::userFile (proc.presetName).existsAsFile()) { say (proc.saveUser (proc.presetName) ? "Guardado." : "No se ha podido guardar."); }
+        else ask (Ask::saveAs);
     };
+    moreBtn.onClick = [this]
+    {
+        if (asking != Ask::none) { answer (false); return; }
+        PopupMenu m; m.setLookAndFeel (&look); const bool user = proc.presetIsUser;
+        m.addItem (doSaveAs, u8 ("Guardar como…")); m.addItem (doRename, u8 ("Cambiar el nombre…"), user); m.addItem (doRemove, u8 ("Borrar…"), user); m.addSeparator();
+        m.addItem (doFolder, "Abrir la carpeta de mis presets"); m.addItem (doSysex, u8 ("Abrir SysEx…"));
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (moreBtn), [safe = Component::SafePointer<HoleEditor> (this)] (int r) { if (safe != nullptr && r > 0) safe->action (r); });
+    };
+    presets.onChange = [this] { if (const int i = presets.getSelectedId(); i > 0) choose (i); };
     proc.restoreSysex(); fillPresets();
 
     const int b = 12; int y = 64;
     map.setBounds (b, y, W - 2 * b, 178);
-    presets.setBounds (486, 18, 204, 30); sysexBtn.setBounds (696, 18, 104, 30); note.setBounds (806, 18, W - 816, 30);
+    presets.setBounds (486, 18, 210, 30); nameBox.setBounds (486, 18, 266, 30); prevBtn.setBounds (700, 18, 24, 30); nextBtn.setBounds (728, 18, 24, 30); saveBtn.setBounds (758, 18, 78, 30); moreBtn.setBounds (842, 18, 76, 30); note.setBounds (922, 18, W - 930, 30); note.setMinimumHorizontalScale (0.8f);
     link.setBounds (484, 254, 116, 26); muteE.setBounds (268, 254, 132, 26); pans[5]->setBounds (404, 254, 70, 26); muteT.setBounds (944, 254, 112, 26); pans[6]->setBounds (1060, 254, 76, 26);
     arrange();
     { int x = 160; for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn }) { b->setBounds (x, 18, 50, 30); x += 54; } }
@@ -408,15 +420,82 @@ void HoleEditor::flip (const String& id) { auto* q = proc.apvts.getParameter (id
 
 void HoleEditor::fillPresets()
 {
-    presets.clear (dontSendNotification);
-    presets.addSectionHeading (u8 ("Halls medidos"));
-    for (size_t i = 0; i < proc.factory.size(); ++i) presets.addItem (proc.factory[i].name, (int) i + 1);
+    presets.clear (dontSendNotification); order.clear(); auto& root = *presets.getRootMenu();
+    PopupMenu sub; String family; auto close = [&] { if (family.isNotEmpty()) root.addSubMenu (family, sub); sub.clear(); };
+    root.addSectionHeader ("The Hole");
+    for (size_t i = 0; i < proc.own.size(); ++i) { if (proc.own[i].family != family) { close(); family = proc.own[i].family; } sub.addItem (100 + (int) i, proc.own[i].name); order.push_back (100 + (int) i); }
+    close();
+    for (size_t i = 0; i < proc.factory.size(); ++i) { sub.addItem ((int) i + 1, proc.factory[i].name); order.push_back ((int) i + 1); }
+    root.addSubMenu ("Halls medidos", sub); sub.clear();
+    mine = HoleProcessor::userPresets();
+    if (! mine.isEmpty())
+    {
+        root.addSectionHeader (u8 ("Míos"));
+        for (int i = 0; i < mine.size(); ++i) { root.addItem (5000 + i, mine[i]); order.push_back (5000 + i); }
+    }
     if (! proc.imported.empty())
     {
-        presets.addSectionHeading (proc.importedFrom);
-        for (size_t i = 0; i < proc.imported.size(); ++i) { presets.addItem (String ((int) i + 1).paddedLeft ('0', proc.imported.size() > 99 ? 3 : 2) + "  " + proc.imported[i].name, 1000 + (int) i); presets.setItemEnabled (1000 + (int) i, proc.imported[i].usable); }
+        for (size_t i = 0; i < proc.imported.size(); ++i) { const auto& q = proc.imported[i]; sub.addItem (1000 + (int) i, String ((int) i + 1).paddedLeft ('0', proc.imported.size() > 99 ? 3 : 2) + "  " + q.name, q.usable); if (q.usable) order.push_back (1000 + (int) i); }
+        root.addSectionHeader ("SysEx"); root.addSubMenu (proc.importedFrom, sub);
     }
-    shown = proc.presetName; presets.setText (shown, dontSendNotification);
+    // donde estamos, para las flechas
+    if (proc.presetIsUser) currentId = 5000 + jmax (0, mine.indexOf (proc.presetName));
+    else if (! proc.edited() || currentId >= 5000) { for (auto* list : { &proc.own, &proc.factory }) for (size_t i = 0; i < list->size(); ++i) if ((*list)[i].name == proc.presetName) currentId = (list == &proc.own ? 100 : 1) + (int) i; }
+    shown = {};
+}
+
+void HoleEditor::choose (int id)
+{
+    ask (Ask::none); currentId = id;
+    if (id >= 5000) { const auto n = mine[id - 5000]; if (! proc.loadUser (n)) { say (u8 ("No se puede leer «") + n + u8 ("».")); fillPresets(); } }
+    else
+    {
+        auto& list = id >= 1000 ? proc.imported : id >= 100 ? proc.own : proc.factory; const auto i = (size_t) (id - (id >= 1000 ? 1000 : id >= 100 ? 100 : 1)); if (i >= list.size()) return;
+        proc.applyPreset (list[i]); say (list[i].otherEffects ? u8 ("Su Autopan lleva algo que The Hole no tiene.") : String());
+    }
+    shown = {};
+}
+
+void HoleEditor::step (int by)
+{
+    if (order.empty()) return;
+    const auto it = std::find (order.begin(), order.end(), currentId); const int n = (int) order.size(), at = it == order.end() ? (by > 0 ? -1 : 0) : (int) (it - order.begin());
+    choose (order[(size_t) ((at + by + n) % n)]);
+}
+
+void HoleEditor::say (const String& t) { note.setText (t, dontSendNotification); noteTicks = 300; }
+
+void HoleEditor::ask (Ask a)
+{
+    asking = a; replaceOk = false; const bool typing = a == Ask::saveAs || a == Ask::rename;
+    nameBox.setVisible (typing); for (Component* c : { (Component*) &presets, (Component*) &prevBtn, (Component*) &nextBtn }) c->setVisible (! typing);
+    saveBtn.setButtonText (a == Ask::none ? "Guardar" : a == Ask::remove ? u8 ("Sí, borrar") : String ("Aceptar")); moreBtn.setButtonText (a == Ask::none ? u8 ("Más…") : String ("Cancelar")); saveBtn.setOn (a != Ask::none); saveBtn.colour = a == Ask::remove ? theme::accSoft : theme::acc;
+    if (typing) { nameBox.setText (proc.presetName, false); nameBox.grabKeyboardFocus(); nameBox.selectAll(); say (a == Ask::rename ? "Escribe el nombre nuevo." : "Ponle nombre."); }
+    if (a == Ask::remove) say (u8 ("¿Borrar «") + proc.presetName + u8 ("»?"));
+}
+
+void HoleEditor::answer (bool yes)
+{
+    const auto a = asking; if (! yes || a == Ask::none) { ask (Ask::none); say ({}); return; }
+    const auto name = HoleProcessor::cleanPresetName (nameBox.getText());
+    if (a == Ask::remove) { const auto n = proc.presetName; const bool ok = proc.deleteUser (n); ask (Ask::none); say (ok ? u8 ("Borrado. Está en la papelera.") : String ("No se ha podido borrar.")); fillPresets(); return; }
+    if (name.isEmpty()) { say ("Le falta un nombre."); return; }
+    const bool same = proc.presetIsUser && name.equalsIgnoreCase (proc.presetName);
+    if (! same && ! replaceOk && HoleProcessor::userPresets().contains (name, true))
+    {
+        if (a == Ask::rename) { say ("Ya hay uno con ese nombre."); return; }
+        replaceOk = true; say ("Ya existe. Aceptar: sustituirlo."); return;
+    }
+    const bool ok = a == Ask::rename ? proc.renameUser (proc.presetName, name) : proc.saveUser (name);
+    if (! ok) { say ("No se ha podido guardar."); return; }
+    ask (Ask::none); say (a == Ask::rename ? "Nombre cambiado." : "Guardado."); fillPresets();
+}
+
+void HoleEditor::action (int r)
+{
+    if (r == doSaveAs) ask (Ask::saveAs); else if (r == doSysex) openSysex();
+    else if (r == doFolder) { HoleProcessor::userFolder().createDirectory(); HoleProcessor::userFolder().revealToUser(); }
+    else if (proc.presetIsUser) ask (r == doRename ? Ask::rename : Ask::remove);
 }
 
 void HoleEditor::openSysex()
@@ -431,7 +510,7 @@ void HoleEditor::openSysex()
             const auto d = HoleProcessor::sysexFolder(); d.createDirectory(); const auto t = d.getChildFile (f.getFileName());
             if (f.copyFileTo (t)) t.setLastModificationTime (Time::getCurrentTime());
         }
-        fillPresets(); note.setText (m, dontSendNotification); noteTicks = 360;
+        fillPresets(); say (m);
     });
 }
 
@@ -453,7 +532,7 @@ void HoleEditor::timerCallback()
     for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setAlpha ((q < 2 ? eOn : pOn) ? 1.0f : 0.4f);
     fxPre.refresh(); fxPost.refresh();
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) nums[2 + t * 4 + s * 2]->setAlpha (nums[3 + t * 4 + s * 2]->getValue() != 0 ? 1.0f : 0.45f);   // sin nivel, el tiempo no cuenta
-    if (proc.presetName != shown) { shown = proc.presetName; presets.setText (shown, dontSendNotification); }
+    if (--editedTicks <= 0 || shown.isEmpty()) { editedTicks = 6; const String t = proc.presetName + (proc.edited() ? " *" : ""); if (t != shown) { shown = t; presets.setText (shown, dontSendNotification); } }      // * si se ha movido algo
     if (noteTicks > 0 && --noteTicks == 0) note.setText ({}, dontSendNotification);
 }
 

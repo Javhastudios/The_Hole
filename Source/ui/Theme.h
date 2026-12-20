@@ -62,6 +62,11 @@ public:
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
     void drawTickBox (juce::Graphics&, juce::Component&, float x, float y, float w, float h, bool ticked, bool isEnabled,
                       bool highlighted, bool down) override;
+    // siempre hacia abajo y desde el principio, sin colocarse encima de lo elegido
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu (juce::ComboBox& b, juce::Label&) override
+    {
+        return juce::PopupMenu::Options().withTargetComponent (&b).withMinimumWidth (b.getWidth()).withMaximumNumColumns (1).withStandardItemHeight (26);
+    }
     juce::Font getPopupMenuFont() override { return theme::font (14.0f); }
     void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
 

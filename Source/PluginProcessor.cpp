@@ -150,7 +150,10 @@ HoleProcessor::HoleProcessor()
         }
     }
     for (auto& h : hole::factoryHalls()) factory.push_back ({ h.name, h.p });
+    for (auto& h : hole::holePresets()) own.push_back ({ u8 (h.name), h.p, true, false, h.family });
     presetName = factory[1].name;
+    for (auto* q : getParameters()) if (auto* w = dynamic_cast<AudioProcessorParameterWithID*> (q)) if (! StringArray { "mix", "gain", "ingain", "mutee", "mutet", "vole", "volt" }.contains (w->paramID)) presetIds.add (w->paramID);
+    clean = snapshot();
     auto g = [this] (const String& id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); all[numAll++] = p; return p; };
     revL = g ("revl"); revR = g ("revr"); time = g ("time"); scale = g ("scale"); presence = g ("presence"); high = g ("high"); bassHz = g ("basshz"); bassDb = g ("bassdb");
     spread = g ("spread"); size = g ("size"); algo = g ("algo");
@@ -305,7 +308,71 @@ void HoleProcessor::applyPreset (const Preset& q)
         const auto& x = p.fx[k]; setParam (k ? "xbtype" : "xatype", (float) x.type);
         for (int f : hole::fxFields (x.type)) setParam (fxId (k, f), x.v[f] * fxScale (f));
     }
-    presetName = q.name;
+    presetName = q.name; presetIsUser = false; clean = snapshot();
+}
+
+std::vector<float> HoleProcessor::snapshot() const
+{
+    std::vector<float> v; v.reserve ((size_t) presetIds.size() + 800);
+    for (auto& id : presetIds) v.push_back (raw (id));
+    for (int q = 0; q < 3; ++q) for (int k = 0; k < ecoCount (q); ++k) for (int s = 0; s < 2; ++s) { v.push_back (eco (q, k, s, false)); v.push_back (std::round (eco (q, k, s, true) * 1024)); }
+    return v;
+}
+
+String HoleProcessor::ecosText (int q) const
+{
+    StringArray v; for (int k = 0; k < ecoCount (q); ++k) for (int e = 0; e < 2; ++e) { v.add (String ((int) eco (q, k, e, false))); v.add (String (roundToInt (eco (q, k, e, true) * 1024))); }
+    return v.joinIntoString (" ");
+}
+void HoleProcessor::ecosFromText (int q, const String& t)
+{
+    const auto v = StringArray::fromTokens (t, " ", ""); if (v.size() != ecoCount (q) * 4) return;
+    for (int k = 0; k < ecoCount (q); ++k) for (int e = 0; e < 2; ++e) { setEco (q, k, e, false, (float) v[k * 4 + e * 2].getIntValue()); setEco (q, k, e, true, (float) v[k * 4 + e * 2 + 1].getIntValue() / 1024.0f); }
+}
+
+// ───────── presets del usuario ─────────
+StringArray HoleProcessor::userPresets()
+{
+    StringArray n; for (auto& f : userFolder().findChildFiles (File::findFiles, false, "*.thehole")) n.add (f.getFileNameWithoutExtension());
+    n.sortNatural(); return n;
+}
+bool HoleProcessor::saveUser (const String& t)
+{
+    const auto name = cleanPresetName (t); if (name.isEmpty() || ! userFolder().createDirectory()) return false;
+    XmlElement x ("PRESETTHEHOLE"); x.setAttribute ("version", TH_VERSION);
+    for (auto& id : presetIds) { auto* p = x.createNewChildElement ("P"); p->setAttribute ("id", id); p->setAttribute ("v", (double) raw (id)); }
+    for (int q = 0; q < 3; ++q) x.setAttribute ("ecos" + String (q), ecosText (q));
+    for (auto& old : userPresets()) if (old != name && old.equalsIgnoreCase (name)) userFile (old).deleteFile();      // el mismo nombre con otras mayusculas es el mismo preset
+    if (! x.writeTo (userFile (name))) return false;
+    presetName = name; presetIsUser = true; clean = snapshot(); return true;
+}
+bool HoleProcessor::loadUser (const String& name)
+{
+    const auto x = parseXML (userFile (name)); if (x == nullptr || ! x->hasTagName ("PRESETTHEHOLE")) return false;
+    std::map<String, float> v; for (auto* p : x->getChildWithTagNameIterator ("P")) v[p->getStringAttribute ("id")] = (float) p->getDoubleAttribute ("v");
+    if (v.size() < 20) return false;      // incompleto: mejor no tocar nada
+    for (auto& id : presetIds)      // lo que un preset antiguo no traiga, a su valor de partida
+    {
+        auto* p = apvts.getParameter (id); const auto i = v.find (id);
+        const float to = i != v.end() && std::isfinite (i->second) ? p->convertTo0to1 (i->second) : p->getDefaultValue();
+        if (p->getValue() != to) { p->beginChangeGesture(); p->setValueNotifyingHost (to); p->endChangeGesture(); }
+    }
+    for (int q = 0; q < 3; ++q) ecosFromText (q, x->getStringAttribute ("ecos" + String (q)));
+    presetName = name; presetIsUser = true; clean = snapshot(); return true;
+}
+bool HoleProcessor::renameUser (const String& from, const String& t)
+{
+    const auto to = cleanPresetName (t); if (to.isEmpty()) return false;
+    if (to == from) return true;
+    if (! userFile (from).existsAsFile() || (userPresets().contains (to, true) && ! to.equalsIgnoreCase (from)) || ! userFile (from).moveFileTo (userFile (to))) return false;
+    if (presetIsUser && presetName == from) presetName = to;
+    return true;
+}
+bool HoleProcessor::deleteUser (const String& name)
+{
+    const auto f = userFile (name); if (! f.existsAsFile()) return false;
+    const bool ok = f.moveToTrash() || f.deleteFile(); if (ok && presetIsUser && presetName == name) presetIsUser = false;
+    return ok;
 }
 
 bool HoleProcessor::loadSysex (const File& f, String& message)
@@ -332,11 +399,8 @@ void HoleProcessor::restoreSysex()
 void HoleProcessor::getStateInformation (MemoryBlock& d)
 {
     auto s = apvts.copyState(); s.setProperty ("preset", presetName, nullptr);
-    for (int q = 0; q < 3; ++q)
-    {
-        StringArray v; for (int k = 0; k < ecoCount (q); ++k) for (int e = 0; e < 2; ++e) { v.add (String ((int) eco (q, k, e, false))); v.add (String (roundToInt (eco (q, k, e, true) * 1024))); }
-        s.setProperty ("ecos" + String (q), v.joinIntoString (" "), nullptr);
-    }
+    s.setProperty ("presetuser", presetIsUser, nullptr); s.setProperty ("presetedited", edited(), nullptr);
+    for (int q = 0; q < 3; ++q) s.setProperty ("ecos" + String (q), ecosText (q), nullptr);
     if (auto x = s.createXml()) copyXmlToBinary (*x, d);
 }
 
@@ -345,11 +409,9 @@ void HoleProcessor::setStateInformation (const void* d, int n)
     if (auto x = getXmlFromBinary (d, n)) if (x->hasTagName (apvts.state.getType()))
     {
         auto t = ValueTree::fromXml (*x); presetName = t.getProperty ("preset", "").toString(); apvts.replaceState (t);
-        for (int q = 0; q < 3; ++q)
-        {
-            const auto v = StringArray::fromTokens (t.getProperty ("ecos" + String (q), "").toString(), " ", ""); if (v.size() != ecoCount (q) * 4) continue;
-            for (int k = 0; k < ecoCount (q); ++k) for (int e = 0; e < 2; ++e) { setEco (q, k, e, false, (float) v[k * 4 + e * 2].getIntValue()); setEco (q, k, e, true, (float) v[k * 4 + e * 2 + 1].getIntValue() / 1024.0f); }
-        }
+        for (int q = 0; q < 3; ++q) ecosFromText (q, t.getProperty ("ecos" + String (q), "").toString());
+        presetIsUser = (bool) t.getProperty ("presetuser", false); clean = snapshot();
+        if ((bool) t.getProperty ("presetedited", false)) clean.clear();
     }
 }
 

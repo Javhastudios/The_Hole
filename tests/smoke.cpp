@@ -25,6 +25,8 @@ int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI gui; const File out = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "smoke-out"); out.createDirectory();
     HoleProcessor p; p.setPlayConfigDetails (2, 2, 48000, 512); p.prepareToPlay (48000, 512);
+    const File sandbox = out.getChildFile ("mis-presets"); sandbox.deleteRecursively(); HoleProcessor::userFolder() = sandbox;       // sin tocar los del usuario
+    check (p.own.size() == 50, "50 presets propios"); for (auto& f : p.own) { p.applyPreset (f); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.02f && g < 4)) check (false, f.name + ": " + String (g, 3)); }
     for (auto& f : p.factory) { p.applyPreset (f); p.prepareToPlay (48000, 512); double l; const float g = render (p, 3, &l); check (g > 0.01f && g < 16, f.name + ": suena, pico " + String (g, 3)); check (l < 0.9, f.name + ": se apaga"); }
     auto set = [&] (const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
     set ("mix", 0); p.prepareToPlay (48000, 512);
@@ -99,6 +101,24 @@ int main (int argc, char** argv)
         auto* k = find (*ed, "eqbdr"); const auto a = p.current(); if (k) drag (k, 0, -40); const auto c = p.current(); check (k && k->isShowing() && c.eq[1].bassDb > a.eq[1].bassDb + 0.5f && c.eq[0].bassDb == a.eq[0].bassDb, "EQ: el lado derecho se mueve solo"); wait (100); shot (*ed, out.getChildFile ("11-eq-lado-r.png"));
         p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (std::abs (q.current().eq[1].bassDb - c.eq[1].bassDb) < 0.06f, "el proyecto guarda el ecualizador de cada lado"); }
         click ("eqlinkbtn"); p.applyPreset (p.factory[0]);
+    }
+    {   // Presets del usuario
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); }; auto* he = dynamic_cast<HoleEditor*> (ed.get());
+        auto* box = dynamic_cast<TextEditor*> (find (*ed, "nombre")); auto* list = dynamic_cast<ComboBox*> (find (*ed, "presets"));
+        p.applyPreset (p.own[33]); wait (300); check (! p.edited() && list->getText() == p.own[33].name, "recien elegido: " + list->getText()); shot (*ed, out.getChildFile ("15-gigante.png"));
+        set ("time", 7.7f); set ("mix", 40); p.setEco (0, 2, 1, true, 0.25f); wait (400); check (p.edited() && list->getText().endsWith ("*"), "al mover algo aparece el asterisco");
+        click ("guardar"); check (box && box->isShowing() && ! list->isShowing(), "guardar uno de fabrica pide nombre"); box->setText (String::fromUTF8 ("Mi caverna: ñ/1")); shot (*ed, out.getChildFile ("16-guardar.png")); click ("guardar");
+        const auto n = p.presetName; check (p.presetIsUser && ! p.edited() && p.userPresets().contains (n) && list->isShowing() && list->getText() == n, "guardado como: " + n);
+        p.applyPreset (p.factory[0]); set ("mix", 80); check (p.loadUser (n) && std::abs (p.current().time - 7.7f) < 0.02f && std::abs (p.eco (0, 2, 1, true) - 0.25f) < 0.001f && ! p.edited(), "se vuelve a abrir igual"); check (std::abs (p.apvts.getRawParameterValue ("mix")->load() - 80) < 0.1f, "un preset no toca la mezcla"); set ("mix", 100);
+        set ("time", 3.3f); click ("guardar"); p.applyPreset (p.factory[0]); p.loadUser (n); check (std::abs (p.current().time - 3.3f) < 0.02f, "guardar encima de uno mio lo actualiza");
+        list->showPopup(); wait (300); { auto& d = Desktop::getInstance(); if (auto* m = d.getComponent (d.getNumComponents() - 1); m != ed.get()) shot (*m, out.getChildFile ("18-menu.png")); } PopupMenu::dismissAllActiveMenus(); wait (200);
+        he->action (HoleEditor::doRename); wait (150); box->setText ("Otro nombre"); click ("guardar"); check (p.presetName == "Otro nombre" && p.userPresets().size() == 1 && p.userPresets()[0] == "Otro nombre", "cambiar el nombre");
+        he->action (HoleEditor::doSaveAs); wait (100); box->setText (""); click ("guardar"); check (box->isShowing(), "sin nombre no guarda"); box->setText ("Segundo"); click ("guardar"); he->action (HoleEditor::doSaveAs); wait (100); box->setText ("otro nombre"); set ("time", 9); click ("guardar"); check (box->isShowing(), "avisa antes de sustituir otro"); click ("mas"); check (! box->isShowing() && p.presetName == "Segundo", "cancelar lo deja como estaba");
+        p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (q.presetIsUser && q.presetName == "Segundo" && q.edited(), "el proyecto recuerda que preset era y que estaba cambiado"); }
+        he->action (HoleEditor::doRemove); wait (100); shot (*ed, out.getChildFile ("17-borrar.png")); click ("guardar"); check (p.userPresets().size() == 1 && ! p.presetIsUser, "borrar");
+        p.applyPreset (p.own[0]); std::unique_ptr<AudioProcessorEditor> ed2 (p.createEditor()); ed2->addToDesktop (0); ed2->setVisible (true); wait (200); if (auto* b = dynamic_cast<Button*> (find (*ed2, "siguiente"))) b->triggerClick(); wait (200); check (p.presetName == p.own[1].name, "la flecha pasa al siguiente: " + p.presetName);
+        { const File bad1 = HoleProcessor::userFile ("roto"); bad1.replaceWithText ("<PRESETTHEHOLE"); check (! p.loadUser ("roto"), "un preset roto no se abre ni rompe nada"); }
+        sandbox.deleteRecursively();
     }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;

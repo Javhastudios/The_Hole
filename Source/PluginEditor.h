@@ -99,6 +99,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     static constexpr int W = 1160, H = 720;
+    enum { doSaveAs = 1, doRename, doRemove, doSysex, doFolder };
+    void action (int);                 // las opciones del menu Mas
 
 private:
     struct Panel : juce::Component { std::function<void (juce::Graphics&)> draw; void paint (juce::Graphics& g) override { draw (g); } };
@@ -107,6 +109,12 @@ private:
     void arrange();                    // coloca las filas segun el tipo
     void flip (const juce::String& id);
     void openSysex();
+    // Presets: ids del menu. 1 halls medidos, 100 los de The Hole, 1000 SysEx, 5000 los del usuario
+    void choose (int id);
+    void step (int by);
+    enum class Ask { none, saveAs, rename, remove };       // lo que se esta preguntando en la cabecera
+    void ask (Ask); void answer (bool yes); void say (const juce::String&);
+    juce::TextEditor nameBox; Ask asking = Ask::none; bool replaceOk = false; juce::StringArray mine; std::vector<int> order; int currentId = 2, editedTicks = 0;
     void paintPanel (juce::Graphics&);
 
     HoleProcessor& proc;
@@ -114,7 +122,7 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
-    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") }, eqPage { "EQ" }, fxPage { "Efecto" }, eqLink { "L = R" }, eqSide { "L" };
+    Pill prevBtn { "<" }, nextBtn { ">" }, saveBtn { "Guardar" }, moreBtn { juce::String::fromUTF8 ("Más…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") }, eqPage { "EQ" }, fxPage { "Efecto" }, eqLink { "L = R" }, eqSide { "L" };
     void showStrip();                  // banda de abajo: antes o despues, ecualizador o efecto
     juce::OwnedArray<Knob> main, eq[4], out;         // ecualizadores: despues L, despues R, antes L, antes R
     FxPanel fxPre, fxPost; juce::ComboBox fxType[2];
