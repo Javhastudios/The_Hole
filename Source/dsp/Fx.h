@@ -30,7 +30,7 @@ inline const FxInfo& fxInfo (int f)
         { "exl", "Exciter L", '%', -1, 1, 0.25f }, { "exr", "Exciter R", '%', -1, 1, 0.25f },
         { "exm", "Exciter", '%', -1, 1, 0.25f }, { "mil", "Input L ", '%', -1, 1, 1 }, { "mir", "Input R ", '%', -1, 1, 0 }, { "p2f", "PEQ 2 Freq", 'h', 63, 18000, 1000 }, { "p2g", "PEQ 2 Level", 'd', -12, 12, 0 }, { "p2q", "PEQ 2 Q", 'q', 0.267f, 34.62f, 1.414f },
         { "trg", "Trigger", 'g', 0, 5, 2 }, { "att", "Attack", 'm', 0, 500, 0 }, { "rel", "Release", 'm', 0, 5000, 50 }, { "thr", "Threshold", '%', 0, 1, 0.1f }, { "hys", "Hysteresis", '%', 0, 1, 0.07f }, { "pdl", "Predelay L", 'p', 0, 10, 0 }, { "pdr", "Predelay R", 'p', 0, 10, 0 },
-        { "min", "Limit Min", '%', 0, 1, 0 }, { "max", "Limit Max", '%', 0, 1, 1 }, { "wav", "Wave", 'o', 0, 3, 0 }, { "ivl", "Phase L", 'b', 0, 1, 0 }, { "ivr", "Phase R", 'b', 0, 1, 0 },
+        { "min", "Limit Min", '%', 0, 1, 0 }, { "max", "Limit Max", '%', 0, 1, 1 }, { "wav", "Wave", 'o', 0, 4, 0 }, { "ivl", "Phase L", 'b', 0, 1, 0 }, { "ivr", "Phase R", 'b', 0, 1, 0 },
         { "ptr", "Trigger ", 'a', 0, 4, 0 }, { "pth", "Trigger Threshold", '%', 0, 1, 0.5f }, { "stp", "LFO Step", 'e', 1, 360, 180 }, { "sta", "LFO Start", 'e', 0, 359, 180 } };
     return t[f];
 }
@@ -125,7 +125,9 @@ public:
             }
             // Especial 1: parabola que se demora en su lado y pasa deprisa por el contrario; Especial 2, al reves (medidas con el 69)
             const int shape = (int) (v[fWave] + 0.5f); const float tri = 1 - std::abs (2 * lfo - 1);
-            const float w = shape == 1 ? tri : shape == 2 ? tri * tri : shape == 3 ? tri * (2 - tri) : 0.5f - 0.5f * std::cos (6.2831853f * lfo);
+            // Cuadrada (propia, el hardware no la tiene): salta al otro lado con un fundido de 5 ms, al mismo tiempo que el seno pasa por la mitad
+            if (shape == 4) { const float to = lfo >= 0.25f && lfo < 0.75f ? 1.0f : 0.0f; sq += std::clamp (to - sq, -1.0f / 200, 1.0f / 200); } else sq = 0.5f - 0.5f * std::cos (6.2831853f * lfo);
+            const float w = shape == 4 ? sq : shape == 1 ? tri : shape == 2 ? tri * tri : shape == 3 ? tri * (2 - tri) : 0.5f - 0.5f * std::cos (6.2831853f * lfo);
             // Cada entrada cruza al otro lado y vuelve; Phase invierte lo que cruza (medido en el 69)
             const float at = v[fMin] + (std::max (v[fMax], v[fMin]) - v[fMin]) * w;
             y[0] = (1 - at) * x[0] + at * (1 - 2 * v[fInvR]) * x[1]; y[1] = (1 - at) * x[1] + at * (1 - 2 * v[fInvL]) * x[0];
@@ -162,7 +164,7 @@ private:
 
     FxParams target, now;
     Line flange, look[2]; Biquad peq;
-    float mem[2][4][6] {}, u[2] {}, hpX[2] {}, hpY[2] {}, av[2] {}, excMix[2] { -1, -1 }, hpA = 0, hpB = 0, lfo = 0, amount = 1, env = 0, gate = 0, up = 0, down = 0, run = 0;
+    float mem[2][4][6] {}, u[2] {}, hpX[2] {}, hpY[2] {}, av[2] {}, excMix[2] { -1, -1 }, hpA = 0, hpB = 0, lfo = 0, amount = 1, env = 0, gate = 0, up = 0, down = 0, run = 0, sq = 0;
     bool open = false;
 };
 }

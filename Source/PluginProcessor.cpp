@@ -34,6 +34,7 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     add ("mix", "Mezcla", lin (0, 100, 1), 100, [] (float v) { return String (roundToInt (v)) + " %"; });
     add ("gain", "Salida", lin (-24, 24, 0.1f), 0, db);
     add ("ingain", "Entrada", lin (-24, 24, 0.1f), 0, db);
+    add ("delay", "Retraso", lin (2.4f, 11, 0.01f), 2.807f, [] (float v) { return comma (v, 2) + " ms"; });
     for (int s = 0; s < 2; ++s) add (s ? "revr" : "revl", String ("Reverb Level ") + (s ? "R" : "L"), lin (-100, 100, 0.1f), 100, pct);
     add ("time", "Reverb Time", logR (0.12f, 99, 0.01f), init.time, [] (float v) { return comma (v, v < 10 ? 2 : 1) + " s"; });
     add ("scale", "Time Scale", lin (10, 200, 1), 100, [] (float v) { return String (roundToInt (v)) + " %"; });
@@ -154,7 +155,7 @@ HoleProcessor::HoleProcessor()
     for (auto& h : hole::factoryHalls()) factory.push_back ({ h.name, h.p });
     for (auto& h : hole::holePresets()) own.push_back ({ u8 (h.name), h.p, true, false, h.family });
     presetName = factory[1].name;
-    for (auto* q : getParameters()) if (auto* w = dynamic_cast<AudioProcessorParameterWithID*> (q)) if (! StringArray { "mix", "gain", "ingain", "mutee", "mutet", "vole", "volt" }.contains (w->paramID)) presetIds.add (w->paramID);
+    for (auto* q : getParameters()) if (auto* w = dynamic_cast<AudioProcessorParameterWithID*> (q)) presetIds.add (w->paramID);
     clean = snapshot();
     auto g = [this] (const String& id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); all[numAll++] = p; return p; };
     revL = g ("revl"); revR = g ("revr"); time = g ("time"); scale = g ("scale"); presence = g ("presence"); high = g ("high"); bassHz = g ("basshz"); bassDb = g ("bassdb");
@@ -172,7 +173,7 @@ HoleProcessor::HoleProcessor()
     erSend = g ("ersend");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
     jassert (numAll <= all.size());
-    mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain");
+    mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain"); delayP = apvts.getRawParameterValue ("delay");
 }
 
 hole::HallParams HoleProcessor::current() const
@@ -204,7 +205,7 @@ hole::HallParams HoleProcessor::current() const
         for (int k = 0; k < hole::kMonoEarly; ++k) for (int e = 0; e < 2; ++e) q.early[k][e] = { (int) eco ((int) s + 1, k, e, false), eco ((int) s + 1, k, e, true) };
         for (int k = 0; k < hole::kEarly; ++k) p.early[k][s] = { (int) eco (0, k, (int) s, false), eco (0, k, (int) s, true) };
     }
-    p.earlySend = *erSend * 0.01f;
+    p.earlySend = *erSend * 0.01f; p.delayMs = delayP->load();
     if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
     p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
     p.volume[0] = Decibels::decibelsToGain (volE->load(), -59.95f); p.volume[1] = Decibels::decibelsToGain (volT->load(), -59.95f);
@@ -213,7 +214,7 @@ hole::HallParams HoleProcessor::current() const
 
 void HoleProcessor::prepareToPlay (double fs, int block)
 {
-    reverb.prepare (fs); reverb.hall.setNow (current());
+    reverb.prepare (fs); reverb.hall.setNow (current()); reverb.setDelayNow (delayP->load() * 0.001);
     for (size_t i = 0; i < numAll; ++i) last[i] = all[i]->load();
     tmp.setSize (4, jmax (block, 64));
     wetS.reset (fs, 0.02); dryS.reset (fs, 0.02); inS.reset (fs, 0.02); inS.setCurrentAndTargetValue (Decibels::decibelsToGain (inGain->load()));
@@ -235,6 +236,7 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     for (size_t i = 0; i < numAll; ++i) { const float v = all[i]->load(); if (v != last[i]) { last[i] = v; changed = true; } }
     if (const int e = ecoVersion.load(); e != lastEco) { lastEco = e; changed = true; }
     if (changed) reverb.hall.set (current());
+    reverb.setDelay (delayP->load() * 0.001);
     const float m = *mix * 0.01f;
     wetS.setTargetValue (m * Decibels::decibelsToGain (gain->load())); dryS.setTargetValue (1 - m); inS.setTargetValue (Decibels::decibelsToGain (inGain->load()));
 
@@ -275,7 +277,10 @@ void HoleProcessor::applyPreset (const Preset& q)
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) { setParam (tapId (t, s, false), (float) p.tap[t][s].words * 0.025f); setParam (tapId (t, s, true), p.tap[t][s].level * 100); }
     setParam ("revl", p.reverbLevel[0] * 100); setParam ("revr", p.reverbLevel[1] * 100); setParam ("time", p.time); setParam ("scale", p.timeScale * 100);
     setParam ("presence", p.presence); setParam ("high", p.rotateHigh); setParam ("basshz", p.rotateBassHz); setParam ("bassdb", p.rotateBassDb); setParam ("spread", p.spread); setParam ("size", p.size);
-    setParam ("algo", (float) p.algorithm);
+    setParam ("algo", (float) p.algorithm); setParam ("delay", p.delayMs);
+    // Los presets de dentro del plugin y los del hardware: sin mutes, volumenes a 0 dB y Mezcla, Entrada y Salida de partida, salvo las que tengan el candado cerrado
+    const float start[3] { 100, 0, 0 }; for (int k = 0; k < 3; ++k) if (! locked (k)) setParam (lockId (k), start[k]);
+    for (auto* id : { "mutee", "mutet", "vole", "volt" }) setParam (id, 0);
     if (p.algorithm == hole::algGate)
     {
         for (int v = 0; v < 3; ++v)
@@ -316,7 +321,7 @@ void HoleProcessor::applyPreset (const Preset& q)
 std::vector<float> HoleProcessor::snapshot() const
 {
     std::vector<float> v; v.reserve ((size_t) presetIds.size() + 800);
-    for (auto& id : presetIds) v.push_back (raw (id));
+    for (auto& id : presetIds) v.push_back ((id == "mix" && locked (lockMix)) || (id == "ingain" && locked (lockIn)) || (id == "gain" && locked (lockOut)) ? 0.0f : raw (id));      // con candado no cuenta como cambio
     for (int q = 0; q < 3; ++q) for (int k = 0; k < ecoCount (q); ++k) for (int s = 0; s < 2; ++s) { v.push_back (eco (q, k, s, false)); v.push_back (std::round (eco (q, k, s, true) * 1024)); }
     return v;
 }
@@ -355,6 +360,7 @@ bool HoleProcessor::loadUser (const String& name)
     if (v.size() < 20) return false;      // incompleto: mejor no tocar nada
     for (auto& id : presetIds)      // lo que un preset antiguo no traiga, a su valor de partida
     {
+        if ((id == "mix" && locked (lockMix)) || (id == "ingain" && locked (lockIn)) || (id == "gain" && locked (lockOut))) continue;
         auto* p = apvts.getParameter (id); const auto i = v.find (id);
         const float to = i != v.end() && std::isfinite (i->second) ? p->convertTo0to1 (i->second) : p->getDefaultValue();
         if (p->getValue() != to) { p->beginChangeGesture(); p->setValueNotifyingHost (to); p->endChangeGesture(); }

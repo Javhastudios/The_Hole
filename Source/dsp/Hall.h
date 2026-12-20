@@ -35,6 +35,7 @@ struct HallParams
     EqParams eq[2], preEq[2];   // despues y antes de la reverb, cada lado el suyo
     FxParams fx[2];             // 0 antes, 1 despues
     float output[2] { 1, 1 };   // nivel de la reverb, antes del efecto de despues
+    float delayMs = 2.807f;     // retraso de toda la reverb: el del hardware, ajustable de 2,4 a 11 ms
     GateParams gate;
     TapValue early[kEarly][2];  // Early Reflection: cada eco, despues del Predelay
     float earlySend = 0;        // lo que entra por la izquierda y suena tambien en la derecha

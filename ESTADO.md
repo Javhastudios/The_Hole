@@ -6,6 +6,16 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.9.0 (20/12/2026): primeras ideas propias
+Las tres pequeñas de la lista del usuario, y los presets con todos los mandos.
+- **Retraso** (abajo a la derecha): mueve toda la reverb, ecos y cola, sin cambiarla. De 2,4 a 11 ms; de salida 2,807, el del hardware. Por debajo de unos 2,34 ms no se puede sin retrasar el original
+  (es lo que tardan las dos conversiones a 40 kHz). Al moverlo se desliza en unos 40 ms. **Va con el preset** (decisión del usuario).
+- **Los presets guardan todo:** Mezcla, Entrada, Salida, mutes y sus volúmenes, además del Retraso. Los de dentro del plugin y los del hardware se abren con Mezcla 100 %, Entrada y Salida a 0 dB,
+  sin mutes y volúmenes a 0 dB. Los `.thehole` antiguos, que no los llevan, se abren con esos mismos valores.
+- **Candados** en Mezcla, Entrada y Salida: cerrado, ese mando no cambia al elegir otro preset, ni cuenta como cambio (sin asterisco). Se guardan con el proyecto, no con el preset.
+- **Onda Cuadrada** en el Autopan (propia: el hardware no la tiene). Salta de lado con un fundido de 5 ms, cuando el seno pasa por la mitad.
+- «Plancha cortada»: Attack de 2 ms, para quitar el clic al abrir el gate.
+
 ## Versión 0.8.2 (20/12/2026): más tiempos medidos
 Seis tomas nuevas del usuario (presets 18, 19, 27, 43, 64 y 85), con la pista de siempre y solo reverb.
 - **Spread 1,4 y 1,3** de Hall (y del Plate, que usa la mitad): los doce difusores de cada uno, medidos con el 19 y el 27. El 19 pasa de no parecerse a −28,6 dB; el 27, a −20 dB.

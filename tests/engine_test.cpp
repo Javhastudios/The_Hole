@@ -214,11 +214,23 @@ int main()
             for (int i = 0; i < 40000; ++i) { const bool hit = i % 12000 == 4000 && i < 20000; float x[2] { 1, 0 }; const float in[2] { hit ? 0.9f : 0.1f, 0 }; f.process (x, in); if (i == 3999 || i == 9000 || i == 22000 || i == 39999) at[n++] = x[1]; }
             check (std::abs (at[0] - 1) < 0.001 && std::abs (at[1] - 0.5) < 0.001 && std::abs (at[2]) < 0.001 && std::abs (at[3]) < 0.001, "Autopan: el disparo avanza LFO Step y espera", at[1]);
         }
+        {   // Cuadrada: quieta en cada lado y salto corto
+            p = FxParams(); p.type = fxPan; p.v[fRate] = 1; p.v[fWave] = 4; f.setNow (p); f.reset(); double at[4]; int k = 0;
+            for (int i = 0; i < 40000; ++i) { float x[2] { 1, 0 }; const float in[2] { 1, 0 }; f.process (x, in); if (i == 9000 || i == 9999 + 215 || i == 29999 || i == 30000 + 215) at[k++] = x[1]; }
+            check (at[0] == 0 && std::abs (at[1] - 1) < 1e-4 && std::abs (at[2] - 1) < 1e-4 && std::abs (at[3]) < 1e-4, "Autopan: cuadrada", at[0] * 1000 + at[1] * 100 + at[2] * 10 + at[3]);
+        }
         {   // Ondas especiales: a un cuarto de vuelta, la 1 ha cruzado un 25 % y la 2, un 75 %; las dos llegan enteras a media vuelta
             double at[2][3]; for (int w = 0; w < 2; ++w) { p = FxParams(); p.type = fxPan; p.v[fRate] = 1; p.v[fWave] = (float) (2 + w); f.setNow (p); f.reset(); for (int i = 0; i < 40000; ++i) { float x[2] { 1, 0 }; const float in[2] { 1, 0 }; f.process (x, in); if (i == 9999 || i == 19999 || i == 29999) at[w][i / 10000] = x[1]; } }
             check (std::abs (at[0][0] - 0.25) < 0.001 && std::abs (at[0][1] - 1) < 0.001 && std::abs (at[1][0] - 0.75) < 0.001 && std::abs (at[1][1] - 1) < 0.001 && std::abs (at[1][2] - 0.75) < 0.001, "Autopan: ondas especiales", at[0][0]);
         }
         double m = 0; for (int t = 1; t < numFxTypes; ++t) { p = FxParams(); for (int k = 0; k < numFxFields; ++k) p.v[k] = fxInfo (k).hi; p.type = t; f.set (p); unsigned s = 1; for (int i = 0; i < 80000; ++i) { if (i % 32 == 0) f.control(); if (i == 40000) { for (int k = 0; k < numFxFields; ++k) p.v[k] = fxInfo (k).lo; f.set (p); } s = s * 1664525u + 1013904223u; const float v = (float) ((int) s / 2147483648.0 * 0.1); float x[2] { v, -v }; const float in[2] { v, v }; f.process (x, in); m = std::max (m, (double) std::abs (x[0])); if (! std::isfinite (x[0] + x[1])) m = 1e9; } } check (m < 60, "efectos: extremos y cambios de tipo, estables", m);
+    }
+    {   // Retraso: mueve toda la reverb sin cambiarla, y nunca baja del minimo
+        HallParams p = factoryHalls()[0].p; V a, b, d; Reverb r; r.prepare (48000); r.hall.setNow (p); ir (r, 48000, false, 1, a, d);
+        Reverb r2; r2.prepare (48000); r2.setDelayNow (0.002807 + 300 / 48000.0); r2.hall.setNow (p); ir (r2, 48000, false, 1, b, d);
+        const int sh = 300; double e = 0, t = 0; for (size_t i = 0; i + sh < a.size(); ++i) { const double q = b[i + (size_t) sh] - a[i]; e += q * q; t += (double) a[i] * a[i]; }
+        check (e < 1e-3 * t, "Retraso: la misma reverb, mas tarde", e / t);
+        for (double fs : { 44100.0, 48000.0, 96000.0 }) { Reverb r3; r3.prepare (fs); r3.setDelayNow (0.0024); r3.hall.setNow (p); V x, y; ir (r3, fs, false, 1, x, y); double s0 = 0; for (float v : x) s0 += (double) v * v; check (std::isfinite (s0) && s0 > 1e-3, fs < 45000 ? "Retraso de 2,4 ms a 44,1 kHz" : fs < 50000 ? "Retraso de 2,4 ms a 48 kHz" : "Retraso de 2,4 ms a 96 kHz", s0); }
     }
     std::printf (bad ? "\n%d FALLOS\n" : "\nTodo bien\n", bad); return bad ? 1 : 0;
 }

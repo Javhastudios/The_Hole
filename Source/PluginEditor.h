@@ -13,6 +13,22 @@ private:
 };
 
 // Mando giratorio con nombre y valor editable
+// Candado: cerrado, ese mando no cambia al elegir otro preset
+class LockButton : public juce::Button
+{
+public:
+    LockButton() : juce::Button ("candado") {}
+    bool on = false;
+protected:
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        const auto c = on ? theme::acc : over ? theme::ink : theme::faint; const auto b = getLocalBounds().toFloat().reduced (1.5f);
+        const float w = b.getWidth(), x = b.getX(), y = b.getY(), h = b.getHeight();
+        juce::Path arc; arc.addCentredArc (x + w * 0.5f, y + h * 0.42f, w * 0.27f, h * 0.27f, 0, -juce::MathConstants<float>::halfPi * (on ? 1.0f : 0.55f), juce::MathConstants<float>::halfPi, true);
+        g.setColour (c); g.strokePath (arc, juce::PathStrokeType (1.5f)); g.fillRoundedRectangle (x + w * 0.14f, y + h * 0.42f, w * 0.72f, h * 0.52f, 1.5f);
+    }
+};
+
 class Knob : public juce::Component
 {
 public:
@@ -137,6 +153,7 @@ private:
     juce::ComboBox type1, type2;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> typeAtt1, typeAtt2;
     juce::OwnedArray<Number> pans;
+    LockButton locks[3];       // Mezcla, Entrada, Salida
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
     bool linking = false, showPre = false, showFx = false, eqRight = false;

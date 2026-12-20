@@ -78,10 +78,10 @@ int main (int argc, char** argv)
         wait (200); shot (*ed, out.getChildFile ("7-mutes.png")); p.prepareToPlay (48000, 512); check (render (p, 1) == 0.0f, "los dos mutes: silencio");
         {   // volumen de cada parte: la cola al minimo deja solo las reflexiones, como su mute
             click ("mutee"); click ("mutet"); p.applyPreset (p.factory[0]); auto* kt = find (*ed, "volt"); if (kt) drag (kt, -60, 0); const float v = p.current().volume[1]; check (kt && kt->isShowing() && v < 0.95f && v > 0, "Volumen Cola se arrastra: " + String (v, 3) + (kt && kt->isShowing() ? "" : " oculto"));
-            p.applyPreset (p.factory[0]); check (p.current().volume[1] == v, "cambiar de preset no toca el volumen"); wait (150); shot (*ed, out.getChildFile ("14-volumenes.png"));
+            p.applyPreset (p.factory[0]); check (p.current().volume[1] == 1.0f, "cambiar de preset vuelve el volumen a 0 dB"); wait (150); shot (*ed, out.getChildFile ("14-volumenes.png"));
             set ("volt", -60); p.prepareToPlay (48000, 512); const float a2 = render (p, 1); set ("volt", 0); click ("mutet"); p.prepareToPlay (48000, 512); const float b2 = render (p, 1); check (a2 > 0.01f && std::abs (a2 - b2) < 1e-6f, "cola al minimo = Mute Cola"); click ("mutee");
         }
-        p.applyPreset (p.factory[1]); check (p.current().muteEarly && p.current().muteTail, "cambiar de preset no quita los mutes"); click ("mutee"); click ("mutet"); check (render (p, 1) > 0.01f, "sin mutes, vuelve a sonar");
+        p.applyPreset (p.factory[1]); check (! p.current().muteEarly && ! p.current().muteTail && render (p, 1) > 0.01f, "cambiar de preset quita los mutes");
     }
     {   // Efectos: cada tipo suena, su panel se ve y sus mandos responden; ecualizador por lados
         auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (200); };
@@ -109,7 +109,11 @@ int main (int argc, char** argv)
         set ("time", 7.7f); set ("mix", 40); p.setEco (0, 2, 1, true, 0.25f); wait (400); check (p.edited() && list->getText().endsWith ("*"), "al mover algo aparece el asterisco");
         click ("guardar"); check (box && box->isShowing() && ! list->isShowing(), "guardar uno de fabrica pide nombre"); box->setText (String::fromUTF8 ("Mi caverna: ñ/1")); shot (*ed, out.getChildFile ("16-guardar.png")); click ("guardar");
         const auto n = p.presetName; check (p.presetIsUser && ! p.edited() && p.userPresets().contains (n) && list->isShowing() && list->getText() == n, "guardado como: " + n);
-        p.applyPreset (p.factory[0]); set ("mix", 80); check (p.loadUser (n) && std::abs (p.current().time - 7.7f) < 0.02f && std::abs (p.eco (0, 2, 1, true) - 0.25f) < 0.001f && ! p.edited(), "se vuelve a abrir igual"); check (std::abs (p.apvts.getRawParameterValue ("mix")->load() - 80) < 0.1f, "un preset no toca la mezcla"); set ("mix", 100);
+        p.applyPreset (p.factory[0]); set ("mix", 80); check (p.loadUser (n) && std::abs (p.current().time - 7.7f) < 0.02f && std::abs (p.eco (0, 2, 1, true) - 0.25f) < 0.001f && ! p.edited(), "se vuelve a abrir igual"); check (std::abs (p.apvts.getRawParameterValue ("mix")->load() - 40) < 0.1f, "un preset guarda la mezcla");
+        click ("lockmix"); set ("mix", 70); p.loadUser (n); check (p.locked (HoleProcessor::lockMix) && std::abs (p.apvts.getRawParameterValue ("mix")->load() - 70) < 0.1f && ! p.edited(), "con candado, la mezcla no cambia");
+        p.applyPreset (p.factory[0]); check (std::abs (p.apvts.getRawParameterValue ("mix")->load() - 70) < 0.1f, "con candado, tampoco con los de fabrica"); shot (*ed, out.getChildFile ("19-candado.png"));
+        click ("lockmix"); p.applyPreset (p.factory[0]); check (! p.locked (HoleProcessor::lockMix) && std::abs (p.apvts.getRawParameterValue ("mix")->load() - 100) < 0.1f, "sin candado, el de fabrica la pone al 100 %");
+        set ("delay", 9); p.loadUser (n); check (std::abs (p.apvts.getRawParameterValue ("delay")->load() - 2.807f) < 0.01f, "el retraso va con el preset"); set ("mix", 100);
         set ("time", 3.3f); click ("guardar"); p.applyPreset (p.factory[0]); p.loadUser (n); check (std::abs (p.current().time - 3.3f) < 0.02f, "guardar encima de uno mio lo actualiza");
         list->showPopup(); wait (300); { auto& d = Desktop::getInstance(); if (auto* m = d.getComponent (d.getNumComponents() - 1); m != ed.get()) shot (*m, out.getChildFile ("18-menu.png")); } PopupMenu::dismissAllActiveMenus(); wait (200);
         he->action (HoleEditor::doRename); wait (150); box->setText ("Otro nombre"); click ("guardar"); check (p.presetName == "Otro nombre" && p.userPresets().size() == 1 && p.userPresets()[0] == "Otro nombre", "cambiar el nombre");
