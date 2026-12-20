@@ -7,7 +7,7 @@
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
 ## Versión 0.7.0 (20/12/2026): los efectos de antes y después
-Medidos con doce tomas del usuario (presets 66, 69, 75, 90, 93, 95, 96 y 98). Motor en `Fx.h`. Suenan los 100 de fábrica; 93, 96 y 98, que son solo efectos, se abren como Early Reflection sin ecos y con Direct al 100 %.
+Medidos con catorce tomas del usuario (presets 66, 69, 75, 90, 93, 95, 96 y 98). Motor en `Fx.h`. Suenan los 100 de fábrica; 93, 96 y 98, que son solo efectos, se abren como Early Reflection sin ecos y con Direct al 100 %.
 - **Exciter:** no distorsiona, es lineal. Por debajo de unos 3 kHz solo gira la fase; por encima, nivel = 1,505 + 1,717 × mando (de −1 a 1) con la fase invertida, y media de dos muestras seguidas. A 0 no toca nada.
   Medido a −100, +10, +25, +37 y +100 %. El mono lleva además un segundo PEQ y sale una muestra más tarde.
 - **Phaser:** cuatro pasa-todos iguales de tres muestras y una muestra en la vuelta. LFO en triángulo sobre el coeficiente: −(1 − Limit + Depth × triángulo).
