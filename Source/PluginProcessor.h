@@ -59,6 +59,8 @@ public:
 
     static juce::String fxId (int slot, int field) { return juce::String (slot ? "xb" : "xa") + hole::fxInfo (field).id; }        // 0 antes, 1 despues
     static float fxScale (int field) { return hole::fxInfo (field).unit == '%' ? 100.0f : 1.0f; }
+    static juce::StringArray panTriggers() { return { "Sin disparo", "Entrada L", "Entrada R", "Salida L", "Salida R" }; }
+    static juce::StringArray fxWaves() { return { "Seno", juce::String::fromUTF8 ("Tri\xc3\xa1ngulo"), "Especial 1", "Especial 2" }; }
     static juce::StringArray fxNames() { return { "Sin efecto", "Phaser", "Flanger", "Exciter", "Exciter mono", "Gate", "Autopan" }; }
 
     static juce::StringArray fxTriggers() { return { "Entrada L", "Entrada R", "Entrada L+R", "Salida L", "Salida R", "Salida L+R" }; }

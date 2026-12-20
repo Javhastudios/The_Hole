@@ -15,9 +15,10 @@ enum FxField
     fExcM, fMonL, fMonR, fPeqF, fPeqG, fPeqQ,             // Exciter mono
     fTrig, fAttack, fRelease, fThresh, fHyst, fPreL, fPreR,   // Gate
     fMin, fMax, fWave, fInvL, fInvR,                      // Autopan
+    fPanTrig, fPanThresh, fStep, fStart,                  // Autopan: disparo
     numFxFields
 };
-// unidad: r Hz lentos, % nivel, h Hz, d dB, q Q, m ms, p palabras, g disparo, o onda, b si o no
+// unidad: r Hz lentos, % nivel, h Hz, d dB, q Q, m ms, p palabras, g disparo, o onda, a disparo del Autopan, e grados, b si o no
 struct FxInfo { const char* id; const char* name; char unit; float lo, hi, def; };
 inline const FxInfo& fxInfo (int f)
 {
@@ -29,14 +30,15 @@ inline const FxInfo& fxInfo (int f)
         { "exl", "Exciter L", '%', -1, 1, 0.25f }, { "exr", "Exciter R", '%', -1, 1, 0.25f },
         { "exm", "Exciter", '%', -1, 1, 0.25f }, { "mil", "Input L ", '%', -1, 1, 1 }, { "mir", "Input R ", '%', -1, 1, 0 }, { "p2f", "PEQ 2 Freq", 'h', 63, 18000, 1000 }, { "p2g", "PEQ 2 Level", 'd', -12, 12, 0 }, { "p2q", "PEQ 2 Q", 'q', 0.267f, 34.62f, 1.414f },
         { "trg", "Trigger", 'g', 0, 5, 2 }, { "att", "Attack", 'm', 0, 500, 0 }, { "rel", "Release", 'm', 0, 5000, 50 }, { "thr", "Threshold", '%', 0, 1, 0.1f }, { "hys", "Hysteresis", '%', 0, 1, 0.07f }, { "pdl", "Predelay L", 'p', 0, 10, 0 }, { "pdr", "Predelay R", 'p', 0, 10, 0 },
-        { "min", "Limit Min", '%', 0, 1, 0 }, { "max", "Limit Max", '%', 0, 1, 1 }, { "wav", "Wave", 'o', 0, 1, 0 }, { "ivl", "Phase L", 'b', 0, 1, 0 }, { "ivr", "Phase R", 'b', 0, 1, 0 } };
+        { "min", "Limit Min", '%', 0, 1, 0 }, { "max", "Limit Max", '%', 0, 1, 1 }, { "wav", "Wave", 'o', 0, 3, 0 }, { "ivl", "Phase L", 'b', 0, 1, 0 }, { "ivr", "Phase R", 'b', 0, 1, 0 },
+        { "ptr", "Trigger ", 'a', 0, 4, 0 }, { "pth", "Trigger Threshold", '%', 0, 1, 0.5f }, { "stp", "LFO Step", 'e', 1, 360, 180 }, { "sta", "LFO Start", 'e', 0, 359, 180 } };
     return t[f];
 }
 // Los mandos que usa cada tipo, en el orden del panel
 inline const std::vector<int>& fxFields (int type)
 {
     static const std::vector<int> t[numFxTypes] { {}, { fRate, fDepth, fLimit, fResL, fResR, fDirL, fDirR, fFxL, fFxR }, { fRate, fDepth, fLimit, fFb, fInL, fInR, fDirL, fDirR, fFxL, fFxR }, { fExcL, fExcR },
-        { fExcM, fMonL, fMonR, fPeqF, fPeqG, fPeqQ }, { fTrig, fAttack, fRelease, fThresh, fHyst, fPreL, fPreR }, { fRate, fMin, fMax, fWave, fInvL, fInvR } };
+        { fExcM, fMonL, fMonR, fPeqF, fPeqG, fPeqQ }, { fTrig, fAttack, fRelease, fThresh, fHyst, fPreL, fPreR }, { fRate, fMin, fMax, fWave, fInvL, fInvR, fPanTrig, fPanThresh, fStep, fStart } };
     return t[type >= 0 && type < numFxTypes ? type : 0];
 }
 struct FxParams { int type = fxNone; float v[numFxFields]; FxParams() { for (int i = 0; i < numFxFields; ++i) v[i] = fxInfo (i).def; } };
@@ -45,29 +47,30 @@ class Fx
 {
 public:
     Fx() { flange.make (7); for (auto& l : look) l.make (5); setNow (FxParams()); }
-    void setNow (const FxParams& p) { target = now = p; amount = 1; clear(); coefs(); }
+    void setNow (const FxParams& p) { target = now = p; amount = 1; clear(); coefs(); park(); }
     void set (const FxParams& p) { target = p; }
     void clear()
     {
         flange.clear(); for (auto& l : look) l.clear();
         for (int s = 0; s < 2; ++s) { for (auto& a : mem[s]) for (auto& m : a) m = 0; u[s] = hpX[s] = hpY[s] = av[s] = 0; excMix[s] = -1; }
-        peq.z1 = peq.z2 = 0; env = gate = 0; hold = 0; open = false;
+        peq.z1 = peq.z2 = 0; env = gate = run = 0; open = false;
     }
-    void reset() { clear(); lfo = 0; }
+    void reset() { clear(); lfo = 0; park(); }
 
     // Ajustes suavizados. Se llama cada 32 muestras
     void control()
     {
         seenLevel.store (now.type == fxGate ? env : 0.0f, std::memory_order_relaxed); seenOpen.store (open, std::memory_order_relaxed);
-        if (now.type != target.type) { if (amount <= 0) { now = target; clear(); coefs(); } return; }
-        bool c = false;
+        if (now.type != target.type) { if (amount <= 0) { now = target; clear(); coefs(); park(); } return; }
+        bool c = false; const bool wait = target.v[fPanTrig] > 0.5f && (now.v[fPanTrig] < 0.5f || now.v[fStart] != target.v[fStart]);
         for (int i = 0; i < numFxFields; ++i)
         {
             const float d = target.v[i] - now.v[i]; if (d == 0) continue;
-            if (std::abs (d) < 1e-5f * (1 + std::abs (target.v[i])) || fxInfo (i).unit == 'g' || fxInfo (i).unit == 'o' || fxInfo (i).unit == 'p') now.v[i] = target.v[i]; else now.v[i] += 0.04f * d;
+            if (std::abs (d) < 1e-5f * (1 + std::abs (target.v[i])) || fxInfo (i).unit == 'g' || fxInfo (i).unit == 'a' || fxInfo (i).unit == 'e' || fxInfo (i).unit == 'o' || fxInfo (i).unit == 'p') now.v[i] = target.v[i]; else now.v[i] += 0.04f * d;
             c = true;
         }
         if (c) coefs();
+        if (wait) park();
     }
 
     // pre: lo que entra a la reverb, para disparar el gate desde ahi
@@ -77,7 +80,7 @@ public:
         amount = off ? std::max (0.0f, amount - 1.0f / 200) : std::min (1.0f, amount + 1.0f / 200);
         if (now.type == fxNone) return;
         const float* v = now.v; float y[2] { x[0], x[1] };
-        if (now.type == fxPhaser || now.type == fxFlanger || now.type == fxPan) { lfo += v[fRate] * (1.0f / 40000); if (lfo >= 1) lfo -= 1; }
+        if (now.type == fxPhaser || now.type == fxFlanger || (now.type == fxPan && v[fPanTrig] < 0.5f)) { lfo += v[fRate] * (1.0f / 40000); if (lfo >= 1) lfo -= 1; }
         // Barrido en triangulo. El limite fija por donde empieza; Depth, cuanto baja desde ahi
         const float sweep = 1 - v[fLimit] + std::min (v[fDepth], v[fLimit]) * (1 - std::abs (2 * lfo - 1));
         if (now.type == fxPhaser)
@@ -104,15 +107,25 @@ public:
         {
             const int t = (int) (v[fTrig] + 0.5f); const float* from = t < 3 ? pre : x;
             const float in = std::abs (t % 3 == 2 ? 0.5f * (from[0] + from[1]) : from[t % 3]);
-            if (in >= env) { env = in; hold = 3200; } else if (hold > 0) --hold; else env *= 0.99949f;      // sostiene 80 ms y luego cae
+            follow (in);
             const float th = v[fThresh], hy = std::min (v[fHyst], th);
-            if (env >= th) open = true; else if (env < (th > 0 ? hy * hy / th : 0)) open = false;           // medido: cierra bastante por debajo de Hysteresis
+            if (env >= th) open = true; else if (env <= th - hy) open = false;           // medido con el 63 y el 66: cierra en Threshold menos Hysteresis
             gate = open ? 1 - (1 - gate) * up : gate * down; if (gate < 1e-5f) gate = 0;
             for (int s = 0; s < 2; ++s) { look[s].push (x[s]); y[s] = gate * look[s].at ((int) (v[fPreL + s] + 0.5f)); }
         }
         else
         {
-            const float w = v[fWave] > 0.5f ? 1 - std::abs (2 * lfo - 1) : 0.5f - 0.5f * std::cos (6.2831853f * lfo);
+            const int t = (int) (v[fPanTrig] + 0.5f);
+            if (t > 0)
+            {   // Al llegar al umbral, el barrido avanza LFO Step grados y espera ahi. Si la senal sigue por encima, encadena otro tramo.
+                // Medido con el 69 a 180 y 90 grados. Un solo lado cuenta la mitad
+                follow (0.5f * std::abs ((t < 3 ? pre : x)[(t - 1) & 1]));
+                if (run <= 0 && env >= v[fPanThresh] && env > 0) run = v[fStep] / 360;
+                if (run > 0) { const float d = std::min (run, v[fRate] * (1.0f / 40000)); run -= d; lfo += d; if (run < 1e-6f) run = 0; if (lfo >= 1) lfo -= 1; }
+            }
+            // Especial 1: parabola que se demora en su lado y pasa deprisa por el contrario; Especial 2, al reves (medidas con el 69)
+            const int shape = (int) (v[fWave] + 0.5f); const float tri = 1 - std::abs (2 * lfo - 1);
+            const float w = shape == 1 ? tri : shape == 2 ? tri * tri : shape == 3 ? tri * (2 - tri) : 0.5f - 0.5f * std::cos (6.2831853f * lfo);
             // Cada entrada cruza al otro lado y vuelve; Phase invierte lo que cruza (medido en el 69)
             const float at = v[fMin] + (std::max (v[fMax], v[fMin]) - v[fMin]) * w;
             y[0] = (1 - at) * x[0] + at * (1 - 2 * v[fInvR]) * x[1]; y[1] = (1 - at) * x[1] + at * (1 - 2 * v[fInvL]) * x[0];
@@ -124,6 +137,11 @@ public:
     std::atomic<float> seenLevel { 0 }; std::atomic<bool> seenOpen { false };
 
 private:
+    // Nivel que oyen los disparos: sube al instante y cae 95 dB por segundo (medido)
+    void follow (float in) { if (in >= env) env = in; else env = env < 1e-6f ? 0.0f : env * 0.9997266f; }
+    // Autopan con disparo: espera en LFO Start
+    void park() { if (now.type == fxPan && now.v[fPanTrig] > 0.5f) { lfo = now.v[fStart] / 360; run = env = 0; } }
+
     // No anade distorsion: gira la fase y cambia el nivel de los agudos. A cero no toca nada
     float excite (int s, float x, float e)
     {
@@ -144,7 +162,7 @@ private:
 
     FxParams target, now;
     Line flange, look[2]; Biquad peq;
-    float mem[2][4][6] {}, u[2] {}, hpX[2] {}, hpY[2] {}, av[2] {}, excMix[2] { -1, -1 }, hpA = 0, hpB = 0, lfo = 0, amount = 1, env = 0, gate = 0, up = 0, down = 0;
-    int hold = 0; bool open = false;
+    float mem[2][4][6] {}, u[2] {}, hpX[2] {}, hpY[2] {}, av[2] {}, excMix[2] { -1, -1 }, hpA = 0, hpB = 0, lfo = 0, amount = 1, env = 0, gate = 0, up = 0, down = 0, run = 0;
+    bool open = false;
 };
 }

@@ -99,7 +99,7 @@ inline const std::vector<HolePreset>& holePresets()
         p = base (algGate, 2, 2.1, 0.9, 1, 0.90); gate (p, 380, 395, 360, envLinear1, true, 0.40, .25, 10); tap (p, pre1, 1, 1, 2.5, 1); tap (p, crossPre, 6, .7, 8, .7); post (p, eq (200, -2, 1000, 0, 1, 6000, 1)); add (f, "Marcha atrás", p);
         p = base (algGate, 2, 1.1, 0.5, 1, 0.85); gate (p, 95, 102, 88, envExp2, false, 0.14, .15, 10); tap (p, pre1, 2, 1, 3, 1); tap (p, crossPre, 5, .6, 6, .6); tap (p, er1, 7.3, .25, 9.1, .25); add (f, "Golpe seco", p);
         p = base (algRoom, 1.9, 1.5, 1.6, 0.58, 0.88); bass (p, 250, 1.0); tap (p, pre1, 8, .72, 10, .72); tap (p, er1, 15.6, .42, 18.3, .42); tap (p, er2, 31.4, .30, 35.8, .30); tap (p, er2nd, 5.8, .46, 7.1, .46); post (p, eq (110, 2.5, 380, -3.5, 0.8, 5500, 1)); add (f, "Tambor gigante", p);
-        p = base (algPlate, 2.6, 1.0, 0.9, 0.80, 1.0); tap (p, pre1, 3, 1, 4.2, 1); gateFx (p, 1, 0.08, 0.055, 60); post (p, eq (170, -1, 500, -2, 0.8, 7000, 1)); add (f, "Plancha cortada", p);
+        p = base (algPlate, 2.6, 1.0, 0.9, 0.80, 1.0); tap (p, pre1, 3, 1, 4.2, 1); gateFx (p, 1, 0.04, 0, 60); post (p, eq (170, -1, 500, -2, 0.8, 7000, 1)); add (f, "Plancha cortada", p);
         p = base (algGate, 2, 2.4, 1.2, 1, 1.0); gate (p, 320, 210, 400, envExp1, false, 0.9, .30, 60); tap (p, pre1, 1, .9, 46, .9); tap (p, crossPre, 92, .8, 92, .8); post (p, eq (220, -2, 1000, 0, 1, 8000, 1.5)); add (f, "Trueno partido", p);
 
         // ───── Gigantes: irreales, enormes y limpios ─────
@@ -131,7 +131,7 @@ inline const std::vector<HolePreset>& holePresets()
         p = base (algHall, 2.4, 1.0, 1.0, 0.70, 0.90); tap (p, pre1, 30, .70, 34, .70); tap (p, er1, 61, .34, 120, .34); tap (p, er2, 183, .24, 241, .24); pan (p, 1, 0.45, 0, 1); post (p, eq (200, -2, 1000, 0, 1, 6500, 0)); add (f, "Péndulo", p);
         p = base (algRoom, 2.4, 1.5, 1.8, 0.82, 1.0); bass (p, 315, -0.6); tap (p, pre1, 22, .56, 29, .56); tap (p, er1, 41.3, .30, 57.8, .30); tap (p, er2, 83.9, .24, 97.2, -.24); flanger (p, 1, 0.22, 0.6, 1.0, 0.3, 0.7, .45, -.45); post (p, eq (260, -4, 1000, 0, 1, 8000, 1.5)); add (f, "Reflejos en el agua", p);
         // Volumen de cada uno, para que al cambiar de preset suenen parecido de fuertes (medido con bateria y acordes)
-        static constexpr float levels[] { 0.739f, 1, 0.872f, 0.724f, 0.614f, 1, 0.776f, 0.894f, 0.827f, 0.667f, 0.577f, 0.782f, 0.531f, 0.584f, 0.623f, 0.661f, 0.961f, 0.863f, 1, 0.956f, 0.821f, 0.812f, 1, 0.99f, 0.297f, 0.475f, 0.74f, 0.495f, 0.977f, 0.552f, 0.522f, 0.786f, 0.774f, 0.821f, 0.637f, 0.979f, 0.748f, 0.791f, 0.957f, 0.972f, 0.885f, 0.454f, 0.558f, 1, 1, 0.356f, 0.918f, 0.758f, 0.953f, 0.883f };
+        static constexpr float levels[] { 0.739f, 1, 0.872f, 0.724f, 0.614f, 1, 0.776f, 0.894f, 0.827f, 0.667f, 0.577f, 0.782f, 0.531f, 0.584f, 0.623f, 0.661f, 0.961f, 0.863f, 1, 0.956f, 0.821f, 0.812f, 1, 0.99f, 0.297f, 0.475f, 0.74f, 0.495f, 0.631f, 0.552f, 0.522f, 0.786f, 0.774f, 0.821f, 0.637f, 0.979f, 0.748f, 0.791f, 0.957f, 0.972f, 0.885f, 0.454f, 0.558f, 1, 1, 0.356f, 0.918f, 0.758f, 0.953f, 0.883f };
         for (size_t i = 0; i < v.size() && i < std::size (levels); ++i) level (v[i].p, levels[i]);
         return v;
     }();

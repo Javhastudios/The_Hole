@@ -232,7 +232,7 @@ void FxPanel::build (int type)
     {
         const auto& i = hole::fxInfo (f); const String id = HoleProcessor::fxId (slot, f), n = String (i.name).trim(); labels.add (n); Component* c;
         const Colour col = n.endsWith (" L") ? cL : n.endsWith (" R") ? cR : theme::mute;
-        if (i.unit == 'g' || i.unit == 'o') { auto* b = new ComboBox(); b->addItemList (i.unit == 'g' ? HoleProcessor::fxTriggers() : StringArray { "Seno", u8 ("Triángulo") }, 1); b->setName (id); b->setTitle (n); atts.add (new AudioProcessorValueTreeState::ComboBoxAttachment (proc.apvts, id, *b)); c = b; }
+        if (i.unit == 'g' || i.unit == 'o' || i.unit == 'a') { auto* b = new ComboBox(); b->addItemList (i.unit == 'g' ? HoleProcessor::fxTriggers() : i.unit == 'a' ? HoleProcessor::panTriggers() : HoleProcessor::fxWaves(), 1); b->setName (id); b->setTitle (n); atts.add (new AudioProcessorValueTreeState::ComboBoxAttachment (proc.apvts, id, *b)); c = b; }
         else if (i.unit == 'b') { auto* b = new Pill ("Normal"); b->setName (id); b->colour = col; b->onClick = [this, id] { auto* q = proc.apvts.getParameter (id); q->beginChangeGesture(); q->setValueNotifyingHost (q->getValue() > 0.5f ? 0.0f : 1.0f); q->endChangeGesture(); }; c = b; }
         else c = new Number (proc, id, col);
         addAndMakeVisible (cells.add (c));

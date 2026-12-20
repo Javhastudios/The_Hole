@@ -124,7 +124,7 @@ inline bool readEffect (int type, bool post, const uint8_t* e, hole::FxParams& f
         f.v[fPeqF] = hz (e[12]); f.v[fPeqG] = db (e[13]); f.v[fPeqQ] = qs[e[14] & 7]; f.v[fMonL] = 1; f.v[fMonR] = 0; if (post) { l (fMonL, 16); l (fMonR, 18); }
     }
     if (type == 6) { f.v[fTrig] = (float) std::min (5, word16 (e + 2)); f.v[fAttack] = ms (word16 (e + 4)); f.v[fRelease] = ms (word16 (e + 6)); l (fHyst, 8); l (fThresh, 10); f.v[fPreL] = std::min<float> (10, e[12]); f.v[fPreR] = std::min<float> (10, e[13]); }
-    if (type == 7) { f.v[fRate] = slow (word16 (e + 2)); l (fMin, 4); l (fMax, 6); f.v[fWave] = e[8] == 1 ? 1.0f : 0.0f; f.v[fInvL] = e[10] & 0x40 ? 1.0f : 0.0f; f.v[fInvR] = e[10] & 0x80 ? 1.0f : 0.0f; return e[8] < 2 && e[11] == 0; }
+    if (type == 7) { f.v[fRate] = slow (word16 (e + 2)); l (fMin, 4); l (fMax, 6); f.v[fWave] = (float) std::min<int> (3, e[8]); f.v[fInvL] = e[10] & 0x40 ? 1.0f : 0.0f; f.v[fInvR] = e[10] & 0x80 ? 1.0f : 0.0f; f.v[fPanTrig] = e[11] < 5 ? (float) e[11] : 0.0f; l (fPanThresh, 12); f.v[fStep] = (float) std::clamp (word16 (e + 14), 1, 360); f.v[fStart] = (float) std::clamp (word16 (e + 16), 0, 359); return e[8] < 4 && e[11] < 5; }
     return true;
 }
 
@@ -190,7 +190,7 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     }
     const uint8_t* e = d + 32;
     const bool ok = readEffect (d[2], false, e, p.fx[0], p.preEq);
-    out.otherEffects = ! readEffect (d[3], true, e + fxSize[d[2]] + 16, p.fx[1], p.eq) || ! ok;      // algo que The Hole no tiene: ondas especiales o disparo del Autopan
+    out.otherEffects = ! readEffect (d[3], true, e + fxSize[d[2]] + 16, p.fx[1], p.eq) || ! ok;      // algo que The Hole no tiene: el disparo por MIDI del Autopan
     for (int s = 0; s < 2; ++s) p.output[s] = level16 (e + fxSize[d[2]] + 2 * s);
     out.p = p;
     return true;

@@ -126,7 +126,9 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
                 case 'm': add (id, n, NormalisableRange<float> (i.lo, i.hi, 1, 0.35f), i.def, [] (float v) { return String (roundToInt (v)) + " ms"; }); break;
                 case 'p': add (id, n, lin (i.lo, i.hi, 1), i.def, [] (float v) { return comma (v * 0.025, 3) + " ms"; }, [] (const String& t) { return (float) (parse (t) * 40); }); break;
                 case 'g': l.add (std::make_unique<AudioParameterChoice> (ParameterID (id, 1), n, fxTriggers(), (int) i.def)); break;
-                case 'o': l.add (std::make_unique<AudioParameterChoice> (ParameterID (id, 1), n, StringArray { "Seno", u8 ("Triángulo") }, (int) i.def)); break;
+                case 'a': l.add (std::make_unique<AudioParameterChoice> (ParameterID (id, 1), n, panTriggers(), (int) i.def)); break;
+                case 'e': add (id, n, lin (i.lo, i.hi, 1), i.def, [] (float v) { return String (roundToInt (v)) + u8 ("°"); }); break;
+                case 'o': l.add (std::make_unique<AudioParameterChoice> (ParameterID (id, 1), n, HoleProcessor::fxWaves(), (int) i.def)); break;
                 default:  l.add (std::make_unique<AudioParameterBool> (ParameterID (id, 1), n + " Inverse", i.def > 0.5f));
             }
         }

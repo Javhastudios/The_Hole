@@ -205,6 +205,19 @@ int main()
         p = FxParams(); p.type = fxPhaser; p.v[fDepth] = 0; p.v[fLimit] = 0.5f; p.v[fDirL] = 0; p.v[fFxL] = 1; f.setNow (p); double lo = 9, hi = 0; for (double q = 50; q < 8000; q *= 1.07) { f.reset(); tone (f, q, 0.5, 12000, g); lo = std::min (lo, g[0]); hi = std::max (hi, g[0]); } check (std::abs (hi - 2) < 0.08 && std::abs (lo - 0.667) < 0.03, "Phaser: con Resonance 50 va de -3,5 a +6 dB", hi);
         p = FxParams(); p.type = fxGate; p.v[fThresh] = 0.3f; p.v[fHyst] = 0.2f; p.v[fRelease] = 25; f.setNow (p); tone (f, 1000, 0.2, 8000, g); tone (f, 1000, 0.5, 8000, h); check (g[0] == 0 && std::abs (h[0] - 1) < 1e-3, "Gate: cerrado por debajo del umbral y abierto por encima", h[0]); tone (f, 1000, 0.01, 20000, g); check (g[0] < 1e-3, "Gate: se cierra", g[0]);
         p = FxParams(); p.type = fxPan; p.v[fRate] = 1; f.setNow (p); f.reset(); double sum = 0, far = 0; for (int i = 0; i < 40000; ++i) { float x[2] { 1, 0 }; const float in[2] { 1, 0 }; f.process (x, in); sum = std::max (sum, (double) std::abs (x[0] + x[1] - 1)); if (i == 20000) far = x[1]; } check (sum < 1e-4 && far > 0.99, "Autopan: lo que baja un lado lo sube el otro", far);
+        {   // Gate: con Threshold 0,33 e Hysteresis 0,27 sigue abierto a 0,08 y se cierra a 0,05
+            p = FxParams(); p.type = fxGate; p.v[fThresh] = 0.33f; p.v[fHyst] = 0.27f; p.v[fRelease] = 5; f.setNow (p); tone (f, 1000, 0.5, 8000, g); tone (f, 1000, 0.08, 40000, g); tone (f, 1000, 0.05, 40000, h); double z[2]; tone (f, 1000, 0.05, 8000, z);
+            check (g[0] > 0.99 && z[0] < 0.01, "Gate: cierra en Threshold menos Hysteresis", g[0]);
+        }
+        {   // Autopan con disparo: espera cruzado; un golpe corto lo lleva 90 grados (al centro) y otro, al lado propio
+            p = FxParams(); p.type = fxPan; p.v[fRate] = 5; p.v[fPanTrig] = 1; p.v[fPanThresh] = 0.3f; p.v[fStep] = 90; p.v[fStart] = 180; f.setNow (p); double at[4]; int n = 0;
+            for (int i = 0; i < 40000; ++i) { const bool hit = i % 12000 == 4000 && i < 20000; float x[2] { 1, 0 }; const float in[2] { hit ? 0.9f : 0.1f, 0 }; f.process (x, in); if (i == 3999 || i == 9000 || i == 22000 || i == 39999) at[n++] = x[1]; }
+            check (std::abs (at[0] - 1) < 0.001 && std::abs (at[1] - 0.5) < 0.001 && std::abs (at[2]) < 0.001 && std::abs (at[3]) < 0.001, "Autopan: el disparo avanza LFO Step y espera", at[1]);
+        }
+        {   // Ondas especiales: a un cuarto de vuelta, la 1 ha cruzado un 25 % y la 2, un 75 %; las dos llegan enteras a media vuelta
+            double at[2][3]; for (int w = 0; w < 2; ++w) { p = FxParams(); p.type = fxPan; p.v[fRate] = 1; p.v[fWave] = (float) (2 + w); f.setNow (p); f.reset(); for (int i = 0; i < 40000; ++i) { float x[2] { 1, 0 }; const float in[2] { 1, 0 }; f.process (x, in); if (i == 9999 || i == 19999 || i == 29999) at[w][i / 10000] = x[1]; } }
+            check (std::abs (at[0][0] - 0.25) < 0.001 && std::abs (at[0][1] - 1) < 0.001 && std::abs (at[1][0] - 0.75) < 0.001 && std::abs (at[1][1] - 1) < 0.001 && std::abs (at[1][2] - 0.75) < 0.001, "Autopan: ondas especiales", at[0][0]);
+        }
         double m = 0; for (int t = 1; t < numFxTypes; ++t) { p = FxParams(); for (int k = 0; k < numFxFields; ++k) p.v[k] = fxInfo (k).hi; p.type = t; f.set (p); unsigned s = 1; for (int i = 0; i < 80000; ++i) { if (i % 32 == 0) f.control(); if (i == 40000) { for (int k = 0; k < numFxFields; ++k) p.v[k] = fxInfo (k).lo; f.set (p); } s = s * 1664525u + 1013904223u; const float v = (float) ((int) s / 2147483648.0 * 0.1); float x[2] { v, -v }; const float in[2] { v, v }; f.process (x, in); m = std::max (m, (double) std::abs (x[0])); if (! std::isfinite (x[0] + x[1])) m = 1e9; } } check (m < 60, "efectos: extremos y cambios de tipo, estables", m);
     }
     std::printf (bad ? "\n%d FALLOS\n" : "\nTodo bien\n", bad); return bad ? 1 : 0;

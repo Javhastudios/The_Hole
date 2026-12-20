@@ -88,17 +88,17 @@ public:
     {
         if ((count++ & 31) == 0) { control(); for (auto& q : fx) q.control(); }
         const float in[2] { (1 - pan[0]) * inL + pan[1] * inR, pan[0] * inL + (1 - pan[1]) * inR };
-        float direct[2], early2[2], feed[2], dry[2] { in[0], in[1] };
+        float direct[2], early2[2], feed[2], dry[2] { in[0], in[1] }, heard[2];       // heard: lo que oyen los disparos "Entrada", tras el efecto y el ecualizador de antes (medido con el 63)
         fx[0].process (dry, in);
 
         for (int s = 0; s < 2; ++s)
         {
-            float x0 = dry[s] * rev[s];
-            if (now.preEq[s].on) x0 = pre[s].run (x0);
+            heard[s] = now.preEq[s].on ? pre[s].run (dry[s]) : dry[s];
+            const float x0 = heard[s] * rev[s];
             pres[s] += now.presence * (x0 - pres[s]);
             pline[s].push (now.algorithm == algEarly && s == 1 ? pres[1] + earlySend * pres[0] : pres[s]);
         }
-        if (now.algorithm >= algEarly) { simple (outL, outR); after (outL, outR, in); finish (outL, outR); return; }
+        if (now.algorithm >= algEarly) { simple (outL, outR); after (outL, outR, heard); finish (outL, outR); return; }
         const bool plate = now.algorithm == algPlate, gate = now.algorithm == algGate;
         float tank[2] { 0, 0 };
         if (gate)
@@ -169,7 +169,7 @@ public:
             }
             out[s] = (direct[s] + part[0]) * mute[0] * vol[0] + part[1] * mute[1] * vol[1];
         }
-        outL = out[0]; outR = out[1]; after (outL, outR, in); finish (outL, outR);
+        outL = out[0]; outR = out[1]; after (outL, outR, heard); finish (outL, outR);
     }
 
     static void tapWeights (int algorithm, float seconds, float* w) { Tables::tapWeights (meanLength (algorithm), seconds, w); }

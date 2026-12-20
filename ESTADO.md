@@ -6,6 +6,17 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.8.1 (20/12/2026): Autopan completo, cierre del gate y Spread 1,1 del Plate
+Medido con seis tomas del usuario (preset 63 y cinco del 69).
+- **Autopan:** ondas Especial 1 (t²) y Especial 2 (t·(2 − t)), con t = triángulo de 0 a 1. **Disparo** (Trigger, Trigger Threshold, LFO Step, LFO Start): el barrido espera en LFO Start y, al llegar al umbral,
+  avanza LFO Step grados a la velocidad de LFO Freq; si la señal sigue por encima, encadena otro tramo. Un solo lado cuenta la mitad. Error frente a las tomas: −32 dB. Falta solo el disparo por nota MIDI.
+- **Gate de los efectos, corregido:** cierra en **Threshold − Hysteresis** (antes, Hysteresis²/Threshold), y el nivel que oye cae 95 dB por segundo, sin sostener. Medido en el 63: 0,0716 frente a 0,0711 calculado.
+  En golpes cortos acierta a 5 ms; en tonos de 1 s el hardware tarda hasta 60 ms más, sin explicar.
+- **Los disparos "Entrada" oyen lo que sale del efecto y del ecualizador de antes**, no la entrada limpia. En el 63, que lleva exciter, se abre antes con agudos.
+- **Plate a Spread 1,1:** los difusores de entrada de la derecha son 683 y 1297 (estaban calculados). El lado derecho del 63 pasa de −13 a unos −32 dB.
+- La duda de 1,5 dB con que abre el gate era la ganancia de la conexión del usuario: coincide en los dos puntos medidos del 63.
+- **Plancha cortada** (preset propio): Threshold 4 % e Hysteresis 0, para que se abra también con batería floja, y volumen recalculado (sonaba 3,6 dB de más). Los 50 vuelven a estar a ±1 dB.
+
 ## Versión 0.8.0 (20/12/2026): 50 presets propios y guardar los del usuario
 - **50 presets de The Hole** (`Source/dsp/Presets.h`), en siete familias: Salas, Halls, Plates, Golpes, Gigantes, Turbo y Movimiento. Valores y nombres inventados por Claude; ajustados midiendo (volumen, duración
   por zonas, color, parecido entre lados), no de oído. Todos suenan igual de fuertes con batería y acordes, con 1 dB de margen. Los tres halls medidos siguen y suenan entre 2 y 6 dB más fuertes.
@@ -33,7 +44,7 @@ Medidos con catorce tomas del usuario (presets 66, 69, 75, 90, 93, 95, 96 y 98).
 - **Delay 1:** los filtros están a la entrada de la línea, así que el primer eco también los lleva. **Plate mono:** el último eco del centro falta ya a Size 0,8.
 - **Output Level** (nuevo): se lee de los presets; muchos bajan 6 dB aquí. Con él, el nivel del plugin coincide con las tomas en ±0,2 dB.
 - Error frente a las tomas: gate −37 dB, autopan −32, delays de −27 a −37, phaser, flanger y exciter de −19 a −28 (ahí cuenta también acertar la posición del barrido).
-- **Sin medir:** Attack del gate, el nivel exacto de entrada con que abre (1,5 dB de duda) y si los dos lados del phaser barren juntos (se supone que sí).
+- **Sin medir:** Attack del gate y si los dos lados del phaser barren juntos (se supone que sí).
 
 ## Versión 0.6.1 (20/12/2026): solo textos
 - Quitado el nombre del hardware de la pantalla, los avisos, los comentarios del código, el README y este archivo. **Norma del usuario: no volver a ponerlo**; aquí se dice "el hardware".
