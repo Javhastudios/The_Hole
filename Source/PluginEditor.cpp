@@ -53,25 +53,26 @@ void EchoMap::paint (Graphics& g)
     g.setColour (theme::line); g.drawHorizontalLine ((int) mid, a.getX(), a.getRight());
     // primeros ecos de la cola, en tenue
     std::array<std::vector<int>, 2> O; if (! gate && ! simple) O = hole::Hall::firstEchoes (p.algorithm, p.size);
+    const float vE = p.volume[0], vT = p.volume[1];
     const float aTail = p.muteTail ? 0.12f : 0.45f, aEarly = p.muteEarly ? 0.2f : 1.0f;      // lo silenciado se ve apagado
     float w[6] {}; if (! gate && ! simple) hole::Hall::tapWeights (p.algorithm, p.time, w);
     for (int s = 0; s < 2; ++s)
     {
         const Colour c = s ? cR : cL; const float dir = s ? 1.0f : -1.0f;
         auto stem = [&] (float ms, float lev, float thick, Colour col) { if (std::abs (lev) < 0.002f || ms > maxMs) return; const float y = mid + dir * h * jlimit (0.04f, 1.0f, std::sqrt (std::abs (lev))); g.setColour (col); g.drawLine (X (ms), mid, X (ms), y, thick); };
-        for (auto& e : marks[s]) stem (e.ms, e.level, e.tail ? 1.5f : 2.0f, (e.second ? c.interpolatedWith (theme::ink, 0.55f) : c).withAlpha (e.tail ? aTail * 1.4f : 0.85f * aEarly));
+        for (auto& e : marks[s]) stem (e.ms, e.level * (e.tail ? vT : vE), e.tail ? 1.5f : 2.0f, (e.second ? c.interpolatedWith (theme::ink, 0.55f) : c).withAlpha (e.tail ? aTail * 1.4f : 0.85f * aEarly));
         if (! simple) for (int t : { (int) hole::pre1, (int) hole::pre2, (int) hole::crossPre, (int) hole::pre2nd, (int) hole::crossPre2 }) if (hole::tapExists (p.algorithm, t))
-            for (size_t k = 0; k < O[(size_t) s].size(); ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) O[(size_t) s][k] * 0.025f, p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (aTail));
+            for (size_t k = 0; k < O[(size_t) s].size(); ++k) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) O[(size_t) s][k] * 0.025f, vT * p.tap[t][s].level * w[k % 6], 1.5f, c.withAlpha (aTail));
         if (gate)
         {
             for (int from = 0; from < 2; ++from)          // el centro recibe de los dos lados
-                for (auto& q : hole::Hall::gateEchoes (p, 2)) stem (p.tap[hole::crossPre][from].words * p.timeScale * 0.025f + (float) q.words * 0.025f, 0.5f * p.tap[hole::crossPre][from].level * p.gate.center[s] * q.gain, 1.5f, theme::ink.withAlpha (aTail));
+                for (auto& q : hole::Hall::gateEchoes (p, 2)) stem (p.tap[hole::crossPre][from].words * p.timeScale * 0.025f + (float) q.words * 0.025f, vT * 0.5f * p.tap[hole::crossPre][from].level * p.gate.center[s] * q.gain, 1.5f, theme::ink.withAlpha (aTail));
             for (int t : { (int) hole::pre1, (int) hole::pre2 })
-                for (auto& q : hole::Hall::gateEchoes (p, s)) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) q.words * 0.025f, 0.5f * p.tap[t][s].level * q.gain, 1.5f, c.withAlpha (aTail * 1.6f));
+                for (auto& q : hole::Hall::gateEchoes (p, s)) stem (p.tap[t][s].words * p.timeScale * 0.025f + (float) q.words * 0.025f, vT * 0.5f * p.tap[t][s].level * q.gain, 1.5f, c.withAlpha (aTail * 1.6f));
         }
         for (int t : { (int) hole::er1, (int) hole::er2, (int) hole::er3, (int) hole::er2nd, (int) hole::crossEr }) if (hole::tapExists (p.algorithm, t))
         {
-            const auto& q = p.tap[t][s]; const float ms = q.words * p.timeScale * 0.025f;
+            auto q = p.tap[t][s]; q.level *= vE; const float ms = q.words * p.timeScale * 0.025f;
             const Colour e = c.withAlpha (aEarly); stem (ms, q.level, 3.0f, e);
             if (q.level != 0 && ms <= maxMs) { const float y = mid + dir * h * jlimit (0.04f, 1.0f, std::sqrt (std::abs (q.level))); g.setColour (e); if (q.level > 0) g.fillEllipse (X (ms) - 4, y - 4, 8, 8); else { g.setColour (theme::scope); g.fillEllipse (X (ms) - 4, y - 4, 8, 8); g.setColour (e); g.drawEllipse (X (ms) - 4, y - 4, 8, 8, 2); } }
         }
@@ -108,7 +109,7 @@ void NumberBase::paint (Graphics& g)
     const bool bi = getMinimum() < 0; const float f = (float) valueToProportionOfLength (getValue());
     auto b = r.reduced (2); b = b.removeFromBottom (3);
     g.setColour (col.withAlpha (0.9f));
-    if (bi) { const float c = b.getCentreX(), x = b.getX() + b.getWidth() * f; g.fillRect (Rectangle<float>::leftTopRightBottom (jmin (c, x), b.getY(), jmax (c, x), b.getBottom())); }
+    if (bi) { const float c = b.getX() + b.getWidth() * (float) valueToProportionOfLength (0), x = b.getX() + b.getWidth() * f; g.fillRect (Rectangle<float>::leftTopRightBottom (jmin (c, x), b.getY(), jmax (c, x), b.getBottom())); }
     else g.fillRect (b.withWidth (b.getWidth() * f));
 }
 
@@ -280,7 +281,8 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     for (auto* t : { &type1, &type2 }) t->addItemList ({ "Plate", "Gate", "Early Reflection", "Delay 1", "Delay 2" }, 1);
     type1.setName ("s1type"); type2.setName ("s2type"); type1.setTitle ("Reverb 1"); type2.setTitle ("Reverb 2");
     typeAtt1 = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "s1type", type1); typeAtt2 = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "s2type", type2);
-    pans.add (new Number (proc, "panl", cL)); pans.add (new Number (proc, "panr", cR)); pans.add (new Number (proc, "lvl", cL)); pans.add (new Number (proc, "lvr", cR)); pans.add (new Number (proc, "ingain", theme::mute)); for (auto* n : pans) panel.addAndMakeVisible (n);
+    pans.add (new Number (proc, "panl", cL)); pans.add (new Number (proc, "panr", cR)); pans.add (new Number (proc, "lvl", cL)); pans.add (new Number (proc, "lvr", cR)); pans.add (new Number (proc, "ingain", theme::mute)); pans.add (new Number (proc, "vole", theme::mute)); pans.add (new Number (proc, "volt", theme::mute)); for (int i : { 5, 6 }) pans[i]->setVelocityModeParameters (4.0, 1, 0.05);      // mas agiles que los demas
+    for (auto* n : pans) panel.addAndMakeVisible (n);
     for (int v = 0; v < 3; ++v)
     {
         const Colour c = v == 0 ? cL : v == 1 ? cR : theme::mute;
@@ -331,7 +333,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     const int b = 12; int y = 64;
     map.setBounds (b, y, W - 2 * b, 178);
     presets.setBounds (486, 18, 204, 30); sysexBtn.setBounds (696, 18, 104, 30); note.setBounds (806, 18, W - 816, 30);
-    link.setBounds (470, 254, 130, 26); muteE.setBounds (312, 254, 150, 26); muteT.setBounds (1012, 254, 124, 26);
+    link.setBounds (484, 254, 116, 26); muteE.setBounds (268, 254, 132, 26); pans[5]->setBounds (404, 254, 70, 26); muteT.setBounds (944, 254, 112, 26); pans[6]->setBounds (1060, 254, 76, 26);
     arrange();
     { int x = 160; for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn }) { b->setBounds (x, 18, 50, 30); x += 54; } }
     ecoList.setBounds (640, 284, 496, 282); slot1.setBounds (24, 290, 582, 276); slot2.setBounds (640, 290, 496, 276);

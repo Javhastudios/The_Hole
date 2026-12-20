@@ -6,6 +6,10 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.7.2 (20/12/2026): volumen de reflexiones y de cola
+- Un volumen al lado de cada mute, de −inf a +12 dB, con el mismo reparto que los mutes. Pedido por el usuario. A 0 dB no cambia nada. Tampoco cambia con el preset.
+- El usuario da por buenos los mutes y el turbo (Delay 1 que alimenta a un Plate en Doble).
+
 ## Versión 0.7.1 (20/12/2026): Entrada
 - **Entrada** (−24 a +24 dB): sube lo que va a la reverb sin tocar el original. Equivale al envío al hardware. El usuario avisó de que el 63 no sonaba: su gate no se abre si los picos no pasan de unos −10 dB. No es parte del preset.
 - El panel del Gate muestra si está abierto y cuánto le llega, en la misma escala que Threshold.

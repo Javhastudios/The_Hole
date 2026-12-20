@@ -74,6 +74,11 @@ int main (int argc, char** argv)
         if (auto* c = dynamic_cast<ComboBox*> (find (*ed, "gfr"))) c->setSelectedId (4); wait (100); check (p.current().gate.voice[1].form == hole::envExp2, "Gate: la forma se elige");
         click ("mutee"); click ("mutet"); const auto m = p.current(); check (m.muteEarly && m.muteTail && m.tap[hole::pre1][0].level == a.tap[hole::pre1][0].level, "mutes: se encienden sin tocar niveles");
         wait (200); shot (*ed, out.getChildFile ("7-mutes.png")); p.prepareToPlay (48000, 512); check (render (p, 1) == 0.0f, "los dos mutes: silencio");
+        {   // volumen de cada parte: la cola al minimo deja solo las reflexiones, como su mute
+            click ("mutee"); click ("mutet"); p.applyPreset (p.factory[0]); auto* kt = find (*ed, "volt"); if (kt) drag (kt, -60, 0); const float v = p.current().volume[1]; check (kt && kt->isShowing() && v < 0.95f && v > 0, "Volumen Cola se arrastra: " + String (v, 3) + (kt && kt->isShowing() ? "" : " oculto"));
+            p.applyPreset (p.factory[0]); check (p.current().volume[1] == v, "cambiar de preset no toca el volumen"); wait (150); shot (*ed, out.getChildFile ("14-volumenes.png"));
+            set ("volt", -60); p.prepareToPlay (48000, 512); const float a2 = render (p, 1); set ("volt", 0); click ("mutet"); p.prepareToPlay (48000, 512); const float b2 = render (p, 1); check (a2 > 0.01f && std::abs (a2 - b2) < 1e-6f, "cola al minimo = Mute Cola"); click ("mutee");
+        }
         p.applyPreset (p.factory[1]); check (p.current().muteEarly && p.current().muteTail, "cambiar de preset no quita los mutes"); click ("mutee"); click ("mutet"); check (render (p, 1) > 0.01f, "sin mutes, vuelve a sonar");
     }
     {   // Efectos: cada tipo suena, su panel se ve y sus mandos responden; ecualizador por lados

@@ -78,7 +78,7 @@ private:
     std::atomic<float>* erSend;
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
-    std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT;
+    std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT, *volE, *volT;
     std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *algo, *mix, *gain, *inGain;
     juce::SmoothedValue<float> wetS, dryS, inS;
     juce::AudioBuffer<float> tmp;

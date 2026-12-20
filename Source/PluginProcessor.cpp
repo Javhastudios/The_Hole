@@ -94,6 +94,7 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     }
     l.add (std::make_unique<AudioParameterBool> (ParameterID ("mutee", 1), "Mute Reflexiones", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID ("mutet", 1), "Mute Cola", false));
+    for (int k = 0; k < 2; ++k) add (k ? "volt" : "vole", k ? "Volumen Cola" : "Volumen Reflexiones", NormalisableRange<float> (-60, 12, 0.1f, 2.6f), 0, [db] (float v) { return v <= -59.95f ? String ("-inf") : db (v); }, [] (const String& t) { return t.containsIgnoreCase ("inf") ? -60.0f : (float) parse (t); });
     for (int k = 0; k < 2; ++k)
     {
         const String i = k ? "pre" : "eq", n = k ? "Pre EQ" : "EQ";
@@ -161,7 +162,7 @@ HoleProcessor::HoleProcessor()
     }
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) for (int k = 0; k < 2; ++k) taps[(size_t) (t * 4 + s * 2 + k)] = g (tapId (t, s, k == 1));
     for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
-    gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet");
+    gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet"); volE = g ("vole"); volT = g ("volt");
     for (int s = 0; s < 2; ++s) { const String e = s ? "r" : "l"; const auto k = (size_t) s; panV[k] = g ("pan" + e); dirV[k] = g ("dir" + e); sndV[k] = g ("snd" + e); out1V[k] = g ("out" + e); }
     erSend = g ("ersend");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
@@ -201,6 +202,7 @@ hole::HallParams HoleProcessor::current() const
     p.earlySend = *erSend * 0.01f;
     if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
     p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
+    p.volume[0] = Decibels::decibelsToGain (volE->load(), -59.95f); p.volume[1] = Decibels::decibelsToGain (volT->load(), -59.95f);
     return p;
 }
 
@@ -292,7 +294,7 @@ void HoleProcessor::applyPreset (const Preset& q)
             for (int f = 0; f < hole::numSlotFields; ++f) setParam (slotId (i, f), d.v[f] * slotScale (f));
             if (d.type == hole::monoEarly) for (int k = 0; k < hole::kMonoEarly; ++k) for (int s = 0; s < 2; ++s) { setEco (i + 1, k, s, false, (float) d.early[k][s].words); setEco (i + 1, k, s, true, d.early[k][s].level); }
         }
-    // los mutes no son del preset: se quedan como esten
+    // los mutes y sus volumenes no son del preset: se quedan como esten
     for (int k = 0; k < 2; ++k)
     {
         const String i = k ? "pre" : "eq"; const auto* e = k ? p.preEq : p.eq; bool same = true;

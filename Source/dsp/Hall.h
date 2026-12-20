@@ -42,6 +42,7 @@ struct HallParams
     float pan[2] { 0, 0 };      // cruce de la entrada: 0 cada lado en el suyo, 0,5 mono, 1 cambiado
     DualParams dual;
     bool muteEarly = false, muteTail = false;     // no tocan los niveles
+    float volume[2] { 1, 1 };   // de las reflexiones y de la cola, al lado de cada mute
 };
 
 struct Eq
@@ -79,7 +80,7 @@ public:
     }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } }
+    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
     void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) { slot[i].set (p.dual.slot[i]); fx[i].set (p.fx[i]); } }
 
@@ -166,7 +167,7 @@ public:
                 }
                 part[e] = total;
             }
-            out[s] = (direct[s] + part[0]) * mute[0] + part[1] * mute[1];
+            out[s] = (direct[s] + part[0]) * mute[0] * vol[0] + part[1] * mute[1] * vol[1];
         }
         outL = out[0]; outR = out[1]; after (outL, outR, in); finish (outL, outR);
     }
@@ -245,7 +246,7 @@ private:
             for (int s = 0; s < 2; ++s) { early[s] += out1[s] * e1[s] + e2[s]; tail[s] = out1[s] * t1[s] + t2[s]; }
         }
         float out[2];
-        for (int s = 0; s < 2; ++s) out[s] = early[s] * mute[0] + tail[s] * mute[1];
+        for (int s = 0; s < 2; ++s) out[s] = early[s] * mute[0] * vol[0] + tail[s] * mute[1] * vol[1];
         outL = out[0]; outR = out[1];
     }
 
@@ -262,6 +263,7 @@ private:
         l *= duck; r *= duck;
         if (fade < 1) fade = std::min (1.0f, fade + 1.0f / 1200);   // 30 ms
         auto ramp = [] (float& m, bool off, float step) { m = off ? std::max (0.0f, m - step) : std::min (1.0f, m + step); };
+        for (int i = 0; i < 2; ++i) vol[i] += 0.0015f * (target.volume[i] - vol[i]);                    // muestra a muestra, sin escalones
         ramp (mute[0], target.muteEarly, 1.0f / 400); ramp (mute[1], target.muteTail, 1.0f / 400);      // mutes: 10 ms
         ramp (enter, false, 1.0f / 400);
         ramp (duck, ducking, 1.0f / 200);                           // al cambiar de tipo, un fundido de 5 ms
@@ -357,7 +359,7 @@ private:
     Line pline[2], line[6], ap[2][2][2][3], in2[2][2], gline[3];
     Geometry g0 {}, g1 {};
     HallParams target, now;
-    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[6] {}, lp[6] {}, back[6] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1, mute[2] { 1, 1 }, centerLev[2] {}, directLev[2] {}, pan[2] {}, send[2] {}, out1[2] {}, outLev[2] { 1, 1 }, earlySend = 0, duck = 1, enter = 1, spreadG[3] {}, spreadTo[3] {};
+    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[6] {}, lp[6] {}, back[6] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1, mute[2] { 1, 1 }, vol[2] { 1, 1 }, centerLev[2] {}, directLev[2] {}, pan[2] {}, send[2] {}, out1[2] {}, outLev[2] { 1, 1 }, earlySend = 0, duck = 1, enter = 1, spreadG[3] {}, spreadTo[3] {};
     First shelf[6];
     Eq pre[2], post[2];
     Fx fx[2];
