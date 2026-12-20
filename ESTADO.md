@@ -6,6 +6,20 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.7.0 (20/12/2026): los efectos de antes y después
+Medidos con doce tomas del usuario (presets 66, 69, 75, 90, 93, 95, 96 y 98). Motor en `Fx.h`. Suenan los 100 de fábrica; 93, 96 y 98, que son solo efectos, se abren como Early Reflection sin ecos y con Direct al 100 %.
+- **Exciter:** no distorsiona, es lineal. Por debajo de unos 3 kHz solo gira la fase; por encima, nivel = 1,505 + 1,717 × mando (de −1 a 1) con la fase invertida, y media de dos muestras seguidas. A 0 no toca nada.
+  Medido a −100, +10, +25, +37 y +100 %. El mono lleva además un segundo PEQ y sale una muestra más tarde.
+- **Phaser:** cuatro pasa-todos iguales de tres muestras y una muestra en la vuelta. LFO en triángulo sobre el coeficiente: −(1 − Limit + Depth × triángulo).
+- **Flanger:** una sola línea de 64 palabras para los dos lados, lectura lineal, con el mismo recorrido: 64 × (1 − Limit + Depth × triángulo).
+- **Gate:** Release es lo que tarda en bajar 20 dB. Sostiene 80 ms y cierra bastante por debajo de Hysteresis (se usa Hysteresis²/Threshold). Attack, sin medir.
+- **Autopan:** cada entrada cruza entera al otro lado y vuelve; Phase invierte lo que cruza. Ondas: seno y triángulo. Faltan las dos especiales y el disparo, que ningún preset de fábrica usa.
+- **Ecualizador corregido:** subir y bajar son curvas inversas, en las tres bandas; medido de −12 a +10 dB. Cambia un poco el sonido de lo que suba graves o agudos. Ahora puede ir distinto en cada lado (ocho presets lo usan).
+- **Delay 1:** los filtros están a la entrada de la línea, así que el primer eco también los lleva. **Plate mono:** el último eco del centro falta ya a Size 0,8.
+- **Output Level** (nuevo): se lee de los presets; muchos bajan 6 dB aquí. Con él, el nivel del plugin coincide con las tomas en ±0,2 dB.
+- Error frente a las tomas: gate −37 dB, autopan −32, delays de −27 a −37, phaser, flanger y exciter de −19 a −28 (ahí cuenta también acertar la posición del barrido).
+- **Sin medir:** Attack del gate, el nivel exacto de entrada con que abre (1,5 dB de duda) y si los dos lados del phaser barren juntos (se supone que sí).
+
 ## Versión 0.6.1 (20/12/2026): solo textos
 - Quitado el nombre del hardware de la pantalla, los avisos, los comentarios del código, el README y este archivo. **Norma del usuario: no volver a ponerlo**; aquí se dice "el hardware".
 - Los tres presets de fábrica y sus nombres se quedan durante el desarrollo, por decisión del usuario. Cambiarlos por propios antes de vender o repartir el plugin.
@@ -92,10 +106,9 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 - **Rotate Bass:** escala sacada de +0,5, +0,6 y +2,0 dB. Valores negativos o altos, sin comprobar.
 - **Pesos de las seis salidas de cada línea:** medidos a 2,0 y 2,4 s; en medio se interpola y fuera se mantienen.
 - **Cross Early Ref.:** cruza de verdad (comprobado en Nemo, de tipo Room); el valor de cada canal es lo que sale por él.
-- El ecualizador del hardware tiene valores separados por lado; aquí son comunes (se lee el del izquierdo).
 
 ## Lo siguiente
-1. Efectos de antes y después: exciter (hay toma del 4 con él al +25 % y a 0), phaser, flanger, gate y autopan.
+1. Que el usuario pruebe la 0.7.0.
 2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`): segundo ecualizador, propiedades de Blackhole y Turbo reverb. No empezar hasta que las pida.
 3. Presets propios y aspecto definitivo.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.

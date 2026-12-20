@@ -1,6 +1,7 @@
 #pragma once
 // Algoritmos estereo (Hall, Room, Plate, Gate y Early Reflection) y los dobles, reconstruidos a partir de medidas del hardware. Todo a 40 kHz.
 // Tiempos en "palabras": 1 palabra = 0,025 ms.
+#include "Fx.h"
 #include "Mono.h"
 #include <array>
 
@@ -31,7 +32,9 @@ struct HallParams
     float timeScale = 1.0f;   // escala de todos los retrasos de la linea de entrada
     float presence = 1.0f, rotateHigh = 0.625f, rotateBassHz = 630, rotateBassDb = 0;
     float spread = 1, size = 1;
-    EqParams eq, preEq;       // despues y antes de la reverb
+    EqParams eq[2], preEq[2];   // despues y antes de la reverb, cada lado el suyo
+    FxParams fx[2];             // 0 antes, 1 despues
+    float output[2] { 1, 1 };   // nivel de la reverb, antes del efecto de despues
     GateParams gate;
     TapValue early[kEarly][2];  // Early Reflection: cada eco, despues del Predelay
     float earlySend = 0;        // lo que entra por la izquierda y suena tambien en la derecha
@@ -46,7 +49,7 @@ struct Eq
     First bass, treble; Biquad mid;
     float run (float x) { return treble.run (mid.run (bass.run (x))); }
     void clear() { bass.z = treble.z = 0; mid.z1 = mid.z2 = 0; }
-    void set (const EqParams& p) { bass.lowShelf (p.bassHz, p.bassDb); treble.highShelf (p.trebleHz, p.trebleDb); mid.peak (p.midHz, p.midDb, p.midQ); }
+    void set (const EqParams& p) { bass.bass (p.bassHz, p.bassDb); treble.treble (p.trebleHz, p.trebleDb); mid.peak (p.midHz, p.midDb, p.midQ); }
 };
 
 class Hall
@@ -65,6 +68,7 @@ public:
     void reset()
     {
         for (auto& q : slot) q.reset();
+        for (auto& q : fx) q.reset();
         for (auto& l : pline) l.clear();
         for (auto& l : line) l.clear();
         for (auto& e : ap) for (auto& s : e) for (auto& c : s) for (auto& a : c) a.clear();
@@ -75,24 +79,25 @@ public:
     }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) slot[i].setNow (p.dual.slot[i]); }
+    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
-    void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) slot[i].set (p.dual.slot[i]); }
+    void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) { slot[i].set (p.dual.slot[i]); fx[i].set (p.fx[i]); } }
 
     void process (float inL, float inR, float& outL, float& outR)
     {
-        if ((count++ & 31) == 0) control();
+        if ((count++ & 31) == 0) { control(); for (auto& q : fx) q.control(); }
         const float in[2] { (1 - pan[0]) * inL + pan[1] * inR, pan[0] * inL + (1 - pan[1]) * inR };
-        float direct[2], early2[2], feed[2];
+        float direct[2], early2[2], feed[2], dry[2] { in[0], in[1] };
+        fx[0].process (dry, in);
 
         for (int s = 0; s < 2; ++s)
         {
-            float x0 = in[s] * rev[s];
-            if (now.preEq.on) x0 = pre[s].run (x0);
+            float x0 = dry[s] * rev[s];
+            if (now.preEq[s].on) x0 = pre[s].run (x0);
             pres[s] += now.presence * (x0 - pres[s]);
             pline[s].push (now.algorithm == algEarly && s == 1 ? pres[1] + earlySend * pres[0] : pres[s]);
         }
-        if (now.algorithm >= algEarly) { simple (outL, outR); finish (outL, outR); return; }
+        if (now.algorithm >= algEarly) { simple (outL, outR); after (outL, outR, in); finish (outL, outR); return; }
         const bool plate = now.algorithm == algPlate, gate = now.algorithm == algGate;
         float tank[2] { 0, 0 };
         if (gate)
@@ -161,11 +166,9 @@ public:
                 }
                 part[e] = total;
             }
-            float sum = (direct[s] + part[0]) * mute[0] + part[1] * mute[1];
-            if (now.eq.on) sum = post[s].run (sum);
-            out[s] = sum;
+            out[s] = (direct[s] + part[0]) * mute[0] + part[1] * mute[1];
         }
-        outL = out[0]; outR = out[1]; finish (outL, outR);
+        outL = out[0]; outR = out[1]; after (outL, outR, in); finish (outL, outR);
     }
 
     static void tapWeights (int algorithm, float seconds, float* w) { Tables::tapWeights (meanLength (algorithm), seconds, w); }
@@ -241,8 +244,16 @@ private:
             for (int s = 0; s < 2; ++s) { early[s] += out1[s] * e1[s] + e2[s]; tail[s] = out1[s] * t1[s] + t2[s]; }
         }
         float out[2];
-        for (int s = 0; s < 2; ++s) { out[s] = early[s] * mute[0] + tail[s] * mute[1]; if (now.eq.on) out[s] = post[s].run (out[s]); }
+        for (int s = 0; s < 2; ++s) out[s] = early[s] * mute[0] + tail[s] * mute[1];
         outL = out[0]; outR = out[1];
+    }
+
+    // Efecto y ecualizador de despues
+    void after (float& l, float& r, const float* in)
+    {
+        float y[2] { l * outLev[0], r * outLev[1] }; fx[1].process (y, in);
+        for (int s = 0; s < 2; ++s) if (now.eq[s].on) y[s] = post[s].run (y[s]);
+        l = y[0]; r = y[1];
     }
 
     void finish (float& l, float& r)
@@ -272,7 +283,7 @@ private:
     void levels (float k)
     {
         for (int i = 0; i < numTaps; ++i) for (int s = 0; s < 2; ++s) { lev[i][s] += k * (target.tap[i][s].level - lev[i][s]); if (std::abs (target.tap[i][s].level - lev[i][s]) < 1e-5f) lev[i][s] = target.tap[i][s].level; }
-        for (int s = 0; s < 2; ++s) { rev[s] += k * (target.reverbLevel[s] - rev[s]); centerLev[s] += k * (target.gate.center[s] - centerLev[s]); directLev[s] += k * (target.direct[s] - directLev[s]); pan[s] += k * (target.pan[s] - pan[s]); send[s] += k * (target.dual.send[s] - send[s]); out1[s] += k * (target.dual.out1[s] - out1[s]); }
+        for (int s = 0; s < 2; ++s) { rev[s] += k * (target.reverbLevel[s] - rev[s]); centerLev[s] += k * (target.gate.center[s] - centerLev[s]); directLev[s] += k * (target.direct[s] - directLev[s]); pan[s] += k * (target.pan[s] - pan[s]); send[s] += k * (target.dual.send[s] - send[s]); out1[s] += k * (target.dual.out1[s] - out1[s]); outLev[s] += k * (target.output[s] - outLev[s]); }
         earlySend += k * (target.earlySend - earlySend);
     }
 
@@ -302,7 +313,7 @@ private:
         bool c = go (now.time, target.time);
         c |= go (now.gate.release, target.gate.release); c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
-        for (auto [n, t] : { std::pair<EqParams*, const EqParams*> { &now.eq, &target.eq }, { &now.preEq, &target.preEq } })
+        for (auto [n, t] : { std::pair<EqParams*, const EqParams*> { &now.eq[0], &target.eq[0] }, { &now.eq[1], &target.eq[1] }, { &now.preEq[0], &target.preEq[0] }, { &now.preEq[1], &target.preEq[1] } })
         {
             c |= go (n->bassHz, t->bassHz); c |= go (n->bassDb, t->bassDb); c |= go (n->midHz, t->midHz); c |= go (n->midDb, t->midDb);
             c |= go (n->midQ, t->midQ); c |= go (n->trebleHz, t->trebleHz); c |= go (n->trebleDb, t->trebleDb); n->on = t->on;
@@ -318,7 +329,7 @@ private:
     void coefs()
     {
         spreadGains (now, spreadTo);
-        if (now.algorithm >= algGate) { for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq); post[s].set (now.eq); } return; }
+        if (now.algorithm >= algGate) { for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); } return; }
         tapWeights (now.algorithm, now.time, weight);
         // Lo que se pierde por vuelta no depende de Size: con Size menor las vueltas son mas cortas y la cola dura menos (medido)
         static constexpr double LL[numAlgorithms][6] { { 7129, 7219, 7393, 7283, 0, 0 }, { 2851, 2887, 2953, 2909, 0, 0 }, { 7129, 7219, 7393, 7283, 7369, 7151 }, {}, {}, {} };
@@ -338,16 +349,17 @@ private:
         }
         lbGain = (float) std::pow (10.0, lbDb / 20);
         high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh));
-        for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq); post[s].set (now.eq); }
+        for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); }
     }
 
     static constexpr float kPlateIn[2] { 0.5625f, 0.65f }, kGateGain = 0.5f;
     Line pline[2], line[6], ap[2][2][2][3], in2[2][2], gline[3];
     Geometry g0 {}, g1 {};
     HallParams target, now;
-    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[6] {}, lp[6] {}, back[6] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1, mute[2] { 1, 1 }, centerLev[2] {}, directLev[2] {}, pan[2] {}, send[2] {}, out1[2] {}, earlySend = 0, duck = 1, enter = 1, spreadG[3] {}, spreadTo[3] {};
+    float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[6] {}, lp[6] {}, back[6] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1, mute[2] { 1, 1 }, centerLev[2] {}, directLev[2] {}, pan[2] {}, send[2] {}, out1[2] {}, outLev[2] { 1, 1 }, earlySend = 0, duck = 1, enter = 1, spreadG[3] {}, spreadTo[3] {};
     First shelf[6];
     Eq pre[2], post[2];
+    Fx fx[2];
     bool pending = false, ducking = false;
     MonoSlot slot[2];
     unsigned count = 0;

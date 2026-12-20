@@ -75,6 +75,22 @@ private:
     std::unique_ptr<EcoList> list;
 };
 
+// Efecto de antes o de despues: los mandos cambian con el tipo
+class FxPanel : public juce::Component
+{
+public:
+    FxPanel (HoleProcessor&, int slot);
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    void refresh();
+private:
+    void build (int type);
+    HoleProcessor& proc; const int slot; int shown = -1;
+    juce::StringArray labels;
+    juce::OwnedArray<juce::Component> cells;
+    juce::OwnedArray<juce::AudioProcessorValueTreeState::ComboBoxAttachment> atts;
+};
+
 class HoleEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -98,8 +114,11 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
-    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") };
-    juce::OwnedArray<Knob> main, eq, pre, out;
+    Pill sysexBtn { juce::String::fromUTF8 ("Abrir SysEx…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") }, eqPage { "EQ" }, fxPage { "Efecto" }, eqLink { "L = R" }, eqSide { "L" };
+    void showStrip();                  // banda de abajo: antes o despues, ecualizador o efecto
+    juce::OwnedArray<Knob> main, eq[4], out;         // ecualizadores: despues L, despues R, antes L, antes R
+    FxPanel fxPre, fxPost; juce::ComboBox fxType[2];
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> fxAtt[2];
     juce::OwnedArray<Number> nums;     // reverb level, los 10 ecos (Hall y Room usan 7, Gate 4) y el nivel del centro del Gate
     juce::OwnedArray<Number> gateNums; // Gate: tiempo y envolvente de cada voz
     juce::OwnedArray<juce::ComboBox> gateForm;
@@ -112,7 +131,7 @@ private:
     juce::OwnedArray<Number> pans;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
-    bool linking = false, showPre = false;
+    bool linking = false, showPre = false, showFx = false, eqRight = false;
     int shownAlgo = -1;
     juce::String shown;
     int noteTicks = 0;

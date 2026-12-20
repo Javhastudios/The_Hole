@@ -12,7 +12,7 @@ static float render (HoleProcessor& p, double sec, double* lateRatio = nullptr)
     const int n = (int) (sec * 48000 / 512);
     for (int k = 0; k < n; ++k)
     {
-        b.clear(); if (k < 20) for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) b.setSample (c, i, r.nextFloat() * 0.4f - 0.2f);
+        b.clear(); if (k < 20) for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) b.setSample (c, i, r.nextFloat() * 1.6f - 0.8f);
         p.processBlock (b, m); const float g = b.getMagnitude (0, 512); if (! std::isfinite (g)) return -1; peak = jmax (peak, g);
         (k < n / 2 ? e0 : e1) += b.getRMSLevel (0, 0, 512);
     }
@@ -25,7 +25,7 @@ int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI gui; const File out = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "smoke-out"); out.createDirectory();
     HoleProcessor p; p.setPlayConfigDetails (2, 2, 48000, 512); p.prepareToPlay (48000, 512);
-    for (auto& f : p.factory) { p.applyPreset (f); p.prepareToPlay (48000, 512); double l; const float g = render (p, 3, &l); check (g > 0.01f && g < 4, f.name + ": suena, pico " + String (g, 3)); check (l < 0.9, f.name + ": se apaga"); }
+    for (auto& f : p.factory) { p.applyPreset (f); p.prepareToPlay (48000, 512); double l; const float g = render (p, 3, &l); check (g > 0.01f && g < 16, f.name + ": suena, pico " + String (g, 3)); check (l < 0.9, f.name + ": se apaga"); }
     auto set = [&] (const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
     set ("mix", 0); p.prepareToPlay (48000, 512);
     { AudioBuffer<float> b (2, 512); MidiBuffer m; b.clear(); b.setSample (0, 100, 1); p.processBlock (b, m); check (b.getSample (0, 100) == 1.0f, "mezcla 0: el original pasa intacto y sin retraso"); }
@@ -35,7 +35,7 @@ int main (int argc, char** argv)
 
     MemoryBlock st; set ("time", 4.2f); p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (std::abs (q.current().time - 4.2f) < 0.02f && q.presetName == p.presetName, "el proyecto guarda y recupera los ajustes"); }
     String msg; { const File f = out.getChildFile ("malo.syx"); f.replaceWithText ("hola"); const bool r = p.loadSysex (f, msg); check (! r, "SysEx equivocado: " + msg); f.deleteFile(); }
-    if (argc > 2) { const bool r = p.loadSysex (File (String (argv[2])), msg); check (r, "SysEx real: " + msg); int n = 0; for (auto& q : p.imported) if (q.usable) { p.applyPreset (q); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.001f && g < 8)) check (false, q.name + String (g)); ++n; } check (n > 0, String (n) + " presets del SysEx suenan"); }
+    if (argc > 2) { const bool r = p.loadSysex (File (String (argv[2])), msg); check (r, "SysEx real: " + msg); int n = 0; for (auto& q : p.imported) if (q.usable) { p.applyPreset (q); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.001f && g < 24)) check (false, q.name + String (g)); ++n; } check (n > 0, String (n) + " presets del SysEx suenan"); }
     p.applyPreset (p.factory[0]);
 
     std::unique_ptr<AudioProcessorEditor> ed (p.createEditor()); ed->addToDesktop (ComponentPeer::windowHasTitleBar); ed->setVisible (true); wait (500);
@@ -47,7 +47,7 @@ int main (int argc, char** argv)
     { auto* k = find (*ed, "high"); const float a = p.current().rotateHigh; if (k) drag (k, 0, 50); check (k && p.current().rotateHigh < a - 0.02f, "el mando Rotate High responde al raton"); }
     { auto* k = find (*ed, "t3ln"); const auto a = p.current().tap[3][0].level; if (k) drag (k, 40, 0); const auto c = p.current(); check (k && c.tap[3][0].level != a, "el nivel de Early Ref. 1 se arrastra"); check (std::abs (c.tap[3][0].level - c.tap[3][1].level) < 1e-3f, "enlazado: el lado derecho le sigue"); }
     p.applyPreset (p.factory[2]); wait (200); shot (*ed, out.getChildFile ("2-classical.png"));
-    for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algRoom && q.p.preEq.on) { p.applyPreset (q); break; }
+    for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algRoom && q.p.preEq[0].on) { p.applyPreset (q); break; }
     wait (200); shot (*ed, out.getChildFile ("4-room.png"));
     for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algPlate) { p.applyPreset (q); break; }
     { auto* q = p.apvts.getParameter ("algo"); q->setValueNotifyingHost (q->convertTo0to1 ((float) hole::algPlate)); } wait (200); shot (*ed, out.getChildFile ("5-plate.png"));
@@ -61,7 +61,7 @@ int main (int argc, char** argv)
         hole::HallParams d; d.algorithm = hole::algDual; d.dual.send[0] = d.dual.send[1] = 0.3f; d.dual.slot[0].type = hole::monoDelay1; const char* names[5] { "plate", "gate", "early", "delay1", "delay2" };
         p.applyPreset ({ "Doble", d }); wait (250); bool seen[5] {};
         for (auto& q : p.imported) if (q.usable && q.p.algorithm == hole::algDual && ! seen[q.p.dual.slot[0].type]) { const int t = q.p.dual.slot[0].type; seen[t] = true; p.applyPreset (q); wait (250); shot (*ed, out.getChildFile ("9-doble-" + String (names[t]) + ".png")); }
-        for (int t = 0; t < 5; ++t) { set ("s1type", (float) t); wait (120); p.prepareToPlay (48000, 512); const float g = render (p, 1); check (g >= 0 && g < 8 && p.current().dual.slot[0].type == t, "Reverb 1 de tipo " + String (names[t]) + ": " + String (g, 3)); if (p.imported.empty()) shot (*ed, out.getChildFile ("9-doble-" + String (names[t]) + ".png")); }
+        for (int t = 0; t < 5; ++t) { set ("s1type", (float) t); wait (120); p.prepareToPlay (48000, 512); const float g = render (p, 1); check (g >= 0 && g < 24 && p.current().dual.slot[0].type == t, "Reverb 1 de tipo " + String (names[t]) + ": " + String (g, 3)); if (p.imported.empty()) shot (*ed, out.getChildFile ("9-doble-" + String (names[t]) + ".png")); }
         set ("s1type", 3); wait (120); k = find (*ed, "s1t1l"); const float b0 = p.current().dual.slot[0].v[hole::sT1L]; if (k) drag (k, 40, 0); check (k && p.current().dual.slot[0].v[hole::sT1L] != b0, "Doble: el tiempo del Delay se arrastra");
     }
     {   // Gate: un preset del SysEx si lo hay, mandos propios y mutes
@@ -75,6 +75,20 @@ int main (int argc, char** argv)
         click ("mutee"); click ("mutet"); const auto m = p.current(); check (m.muteEarly && m.muteTail && m.tap[hole::pre1][0].level == a.tap[hole::pre1][0].level, "mutes: se encienden sin tocar niveles");
         wait (200); shot (*ed, out.getChildFile ("7-mutes.png")); p.prepareToPlay (48000, 512); check (render (p, 1) == 0.0f, "los dos mutes: silencio");
         p.applyPreset (p.factory[1]); check (p.current().muteEarly && p.current().muteTail, "cambiar de preset no quita los mutes"); click ("mutee"); click ("mutet"); check (render (p, 1) > 0.01f, "sin mutes, vuelve a sonar");
+    }
+    {   // Efectos: cada tipo suena, su panel se ve y sus mandos responden; ecualizador por lados
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (200); };
+        p.applyPreset (p.factory[1]); click ("pagefx"); const char* first[7] { "", "xbrate", "xbfb", "xbexl", "xbexm", "xbthr", "xbmax" }; const int field[7] { 0, hole::fRate, hole::fFb, hole::fExcL, hole::fExcM, hole::fThresh, hole::fMax };
+        for (int t = 1; t < hole::numFxTypes; ++t)
+        {
+            set ("xbtype", (float) t); wait (200); p.prepareToPlay (48000, 512); const float g = render (p, 1.5); check (g > 0.01f && g < 8, "efecto " + p.fxNames()[t] + ": suena, pico " + String (g, 3));
+            auto* k = find (*ed, first[t]); const float a = p.current().fx[1].v[field[t]]; if (k) drag (k, t == 6 || t == 3 ? -40 : 40, 0); check (k && k->isShowing() && p.current().fx[1].v[field[t]] != a, p.fxNames()[t] + ": un mando se arrastra");
+            shot (*ed, out.getChildFile ("10-efecto-" + String (t) + ".png"));
+        }
+        set ("xbtype", 0); click ("pageeq"); click ("eqlinkbtn"); check (p.apvts.getRawParameterValue ("eqlink")->load() < 0.5f, "EQ: los lados se separan"); click ("eqsidebtn");
+        auto* k = find (*ed, "eqbdr"); const auto a = p.current(); if (k) drag (k, 0, -40); const auto c = p.current(); check (k && k->isShowing() && c.eq[1].bassDb > a.eq[1].bassDb + 0.5f && c.eq[0].bassDb == a.eq[0].bassDb, "EQ: el lado derecho se mueve solo"); wait (100); shot (*ed, out.getChildFile ("11-eq-lado-r.png"));
+        p.getStateInformation (st); { HoleProcessor q; q.setStateInformation (st.getData(), (int) st.getSize()); check (std::abs (q.current().eq[1].bassDb - c.eq[1].bassDb) < 0.06f, "el proyecto guarda el ecualizador de cada lado"); }
+        click ("eqlinkbtn"); p.applyPreset (p.factory[0]);
     }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;

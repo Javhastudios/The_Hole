@@ -25,7 +25,7 @@ int main()
    #endif
     for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
     {
-        Reverb r; r.prepare (fs); auto p = factoryHalls()[0].p; p.eq.on = false; r.hall.setNow (p);
+        Reverb r; r.prepare (fs); auto p = factoryHalls()[0].p; p.eq[0].on = p.eq[1].on = false; r.hall.setNow (p);
         V l, d; ir (r, fs, false, 1.0, l, d);
         // Early Ref. 2 de Brilliant Hall: 2583 palabras + 2,807 ms
         const double t = (2583 / 40.0 + 2.807) / 1000; size_t pk = (size_t) ((t - 0.0012) * fs);
@@ -188,11 +188,24 @@ int main()
         x.push_back (0xF7);
         const auto r = sysex::read (x.data(), x.size()); const auto f = factoryHalls()[0].p;
         check (r.size() == 1 && r[0].ready && r[0].name == "Brilliant hall", "SysEx: nombre y tipo", (double) r.size());
-        if (! r.empty()) { const auto& q = r[0].p; bool ok = q.time == f.time && std::abs (q.rotateHigh - f.rotateHigh) < 1e-4 && std::abs (q.rotateBassDb - 0.6f) < 1e-4 && q.size == 1 && q.spread == 1 && q.eq.on && std::abs (q.eq.bassDb - 2.7f) < 1e-4 && std::abs (q.eq.trebleDb - 2.3f) < 1e-4;
+        if (! r.empty()) { const auto& q = r[0].p; bool ok = q.time == f.time && std::abs (q.rotateHigh - f.rotateHigh) < 1e-4 && std::abs (q.rotateBassDb - 0.6f) < 1e-4 && q.size == 1 && q.spread == 1 && q.eq[0].on && std::abs (q.eq[0].bassDb - 2.7f) < 1e-4 && std::abs (q.eq[1].trebleDb - 2.3f) < 1e-4;
             for (int t : { pre1, er1, er2, er2nd }) ok = ok && q.tap[t][0].words == f.tap[t][0].words && q.tap[t][1].level == f.tap[t][1].level;
             check (ok, "SysEx: valores del manual", q.tap[pre1][0].words); }
         std::vector<uint8_t> junk (5000); unsigned s = 7; for (int k = 0; k < 400; ++k) { for (auto& c : junk) { s = s * 1664525u + 1013904223u; c = (uint8_t) (s >> 24 & 127); } junk[0] = 0xF0; junk[1] = 0x4C; junk[3] = 0x12; junk[4] = k & 1 ? 0x19 : 0x1D; sysex::read (junk.data(), junk.size() - (size_t) k); }
         check (true, "SysEx: archivos rotos no lo tumban");
+    }
+    {   // Efectos solos, a 40 kHz
+        auto tone = [] (Fx& f, double hz, double level, int n, double* out, bool onlyLeft = false) { double e[2] { 0, 0 }; for (int i = 0; i < n; ++i) { if (i % 32 == 0) f.control(); const float v = (float) (level * std::sin (2 * 3.14159265358979 * hz * i / 40000)); float x[2] { v, onlyLeft ? 0 : v }; const float in[2] { x[0], x[1] }; f.process (x, in); if (i >= n / 2) for (int s = 0; s < 2; ++s) e[s] += (double) x[s] * x[s]; } for (int s = 0; s < 2; ++s) out[s] = std::sqrt (e[s] / (n - n / 2) * 2) / level; };
+        double g[2], h[2]; FxParams p; Fx f;
+        p.type = fxExciter; p.v[fExcL] = 0; p.v[fExcR] = 1; f.setNow (p); tone (f, 5000, 0.5, 8000, g); check (std::abs (g[0] - 1) < 1e-3 && g[1] > 2.2 && g[1] < 3.0, "Exciter: a 0 no toca nada y a 100 sube los agudos", g[1]);
+        p.v[fExcR] = -1; f.setNow (p); tone (f, 5000, 0.5, 8000, g); tone (f, 100, 0.5, 8000, h); check (g[1] < 0.65 && std::abs (h[1] - 1) < 0.01, "Exciter: a -100 quita agudos y respeta los graves", g[1]);
+        p = FxParams(); p.type = fxMono; f.setNow (p); tone (f, 200, 0.5, 8000, g, true); check (std::abs (g[0] - g[1]) < 1e-6 && g[0] > 0.9, "Exciter mono: la entrada L sale por los dos lados", g[1]);
+        p = FxParams(); p.type = fxFlanger; p.v[fDepth] = 0; p.v[fLimit] = 0.5f; p.v[fInR] = 0; p.v[fInL] = 1; f.setNow (p);
+        { std::vector<float> o; for (int i = 0; i < 200; ++i) { float x[2] { i == 0 ? 1.0f : 0.0f, 0 }; const float in[2] { x[0], 0 }; f.process (x, in); o.push_back (x[0]); } check (std::abs (o[0] - 0.7f) < 1e-5 && std::abs (o[32] - 0.7f) < 1e-5 && std::abs (o[64] - 0.35f) < 1e-5 && std::abs (o[20]) < 1e-6, "Flanger: repeticiones en su sitio", o[32]); }
+        p = FxParams(); p.type = fxPhaser; p.v[fDepth] = 0; p.v[fLimit] = 0.5f; p.v[fDirL] = 0; p.v[fFxL] = 1; f.setNow (p); double lo = 9, hi = 0; for (double q = 50; q < 8000; q *= 1.07) { f.reset(); tone (f, q, 0.5, 12000, g); lo = std::min (lo, g[0]); hi = std::max (hi, g[0]); } check (std::abs (hi - 2) < 0.08 && std::abs (lo - 0.667) < 0.03, "Phaser: con Resonance 50 va de -3,5 a +6 dB", hi);
+        p = FxParams(); p.type = fxGate; p.v[fThresh] = 0.3f; p.v[fHyst] = 0.2f; p.v[fRelease] = 25; f.setNow (p); tone (f, 1000, 0.2, 8000, g); tone (f, 1000, 0.5, 8000, h); check (g[0] == 0 && std::abs (h[0] - 1) < 1e-3, "Gate: cerrado por debajo del umbral y abierto por encima", h[0]); tone (f, 1000, 0.01, 20000, g); check (g[0] < 1e-3, "Gate: se cierra", g[0]);
+        p = FxParams(); p.type = fxPan; p.v[fRate] = 1; f.setNow (p); f.reset(); double sum = 0, far = 0; for (int i = 0; i < 40000; ++i) { float x[2] { 1, 0 }; const float in[2] { 1, 0 }; f.process (x, in); sum = std::max (sum, (double) std::abs (x[0] + x[1] - 1)); if (i == 20000) far = x[1]; } check (sum < 1e-4 && far > 0.99, "Autopan: lo que baja un lado lo sube el otro", far);
+        double m = 0; for (int t = 1; t < numFxTypes; ++t) { p = FxParams(); for (int k = 0; k < numFxFields; ++k) p.v[k] = fxInfo (k).hi; p.type = t; f.set (p); unsigned s = 1; for (int i = 0; i < 80000; ++i) { if (i % 32 == 0) f.control(); if (i == 40000) { for (int k = 0; k < numFxFields; ++k) p.v[k] = fxInfo (k).lo; f.set (p); } s = s * 1664525u + 1013904223u; const float v = (float) ((int) s / 2147483648.0 * 0.1); float x[2] { v, -v }; const float in[2] { v, v }; f.process (x, in); m = std::max (m, (double) std::abs (x[0])); if (! std::isfinite (x[0] + x[1])) m = 1e9; } } check (m < 60, "efectos: extremos y cambios de tipo, estables", m);
     }
     std::printf (bad ? "\n%d FALLOS\n" : "\nTodo bien\n", bad); return bad ? 1 : 0;
 }

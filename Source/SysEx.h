@@ -104,17 +104,44 @@ inline void readDual (const uint8_t* r, int type1, int type2, size_t size1, hole
     readSlot (r, type1, p.dual.slot[0]); readSlot (b, type2, p.dual.slot[1]);
 }
 
+// Ecualizador y efecto de PRE-EF o POST-EF. Tipos: 0 nada, 1 ecualizador, 2 phaser, 3 flanger, 4 exciter estereo, 5 exciter mono, 6 gate, 7 autopan
+inline bool readEffect (int type, bool post, const uint8_t* e, hole::FxParams& f, hole::EqParams (&q)[2])
+{
+    using namespace hole;
+    static constexpr float qs[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
+    auto db = [] (int v) { return (v - 120) / 10.0f; }; auto slow = [] (int i) { return i <= 100 ? i * 0.01f : (i - 90) * 0.1f; }; auto ms = [] (int i) { return (float) (i <= 500 ? i : i <= 550 ? 500 + 10 * (i - 500) : 1000 + 100 * (i - 550)); };
+    auto l = [&] (int field, int at) { f.v[field] = level16 (e + at); }; auto exc = [&] (int field, int at) { f.v[field] = std::clamp ((word16 (e + at) - 256) / 256.0f, -1.0f, 1.0f); };
+    const bool on = type != 0 && e[0] != 0;
+    if (type == 1) { for (int s = 0; s < 2; ++s) q[s] = { on, hz (e[2 + s]), db (e[4 + s]), hz (e[10 + s]), db (e[12 + s]), qs[e[14 + s] & 7], hz (e[6 + s]), db (e[8 + s]) }; return true; }
+    static constexpr int kinds[8] { fxNone, fxNone, fxPhaser, fxFlanger, fxExciter, fxMono, fxGate, fxPan };
+    f.type = on ? kinds[type] : (int) fxNone;
+    if (type == 2) { f.v[fRate] = slow (word16 (e + 2)); l (fResL, 4); l (fResR, 6); l (fDepth, 8); l (fLimit, 10); l (fDirL, 12); l (fDirR, 14); l (fFxL, 16); l (fFxR, 18); }
+    if (type == 3) { f.v[fRate] = slow (word16 (e + 2)); l (fFb, 4); l (fDepth, 6); l (fLimit, 8); l (fInL, 10); l (fInR, 12); l (fDirL, 14); l (fDirR, 16); l (fFxL, 18); l (fFxR, 20); }
+    if (type == 4) { exc (fExcL, 2); exc (fExcR, 4); for (int s = 0; s < 2; ++s) q[s] = { on, hz (e[6 + s]), db (e[8 + s]), 1000, 0, 1.414f, hz (e[10 + s]), db (e[12 + s]) }; }
+    if (type == 5)
+    {
+        exc (fExcM, 2); q[0] = q[1] = { on, hz (e[4]), db (e[5]), hz (e[8]), db (e[9]), qs[e[10] & 7], hz (e[6]), db (e[7]) };
+        f.v[fPeqF] = hz (e[12]); f.v[fPeqG] = db (e[13]); f.v[fPeqQ] = qs[e[14] & 7]; f.v[fMonL] = 1; f.v[fMonR] = 0; if (post) { l (fMonL, 16); l (fMonR, 18); }
+    }
+    if (type == 6) { f.v[fTrig] = (float) std::min (5, word16 (e + 2)); f.v[fAttack] = ms (word16 (e + 4)); f.v[fRelease] = ms (word16 (e + 6)); l (fHyst, 8); l (fThresh, 10); f.v[fPreL] = std::min<float> (10, e[12]); f.v[fPreR] = std::min<float> (10, e[13]); }
+    if (type == 7) { f.v[fRate] = slow (word16 (e + 2)); l (fMin, 4); l (fMax, 6); f.v[fWave] = e[8] == 1 ? 1.0f : 0.0f; f.v[fInvL] = e[10] & 0x40 ? 1.0f : 0.0f; f.v[fInvR] = e[10] & 0x80 ? 1.0f : 0.0f; return e[8] < 2 && e[11] == 0; }
+    return true;
+}
+
 // Un preset: ALG 4, LCL.MIDI 12, INPUT 16, PRE-EF 0-22, OUTPUT 16, POST-EF 0-22, reverb, fecha 2, nombre 47, suma 1
 inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
 {
-    constexpr size_t tail = 50, eqSize = 16;
+    constexpr size_t tail = 50;
     if (n < 98 || d[1] > 13 || d[2] > 6 || d[3] > 7) return false;
     out.algorithm = d[1]; out.name = cleanName (d + n - tail + 2, 46);
     const bool room = d[1] == 2, plate = d[1] == 3, gate = d[1] == 4;
     static constexpr size_t monoSize[5] { 0x20, 0x28, 0xC4, 0x30, 0x2E };     // Plate, Gate, Early Reflection, Delay 1 y Delay 2
+    static constexpr size_t fxSize[8] { 0, 16, 20, 22, 14, 16, 14, 18 };
+    const bool through = d[1] == 0;                                             // sin reverb: solo los efectos
     const int second = d[0] & 0x7f; const bool early = d[1] == 5, dual = d[1] >= 9 && second >= 9 && second <= 13;
-    const size_t size = dual ? monoSize[d[1] - 9] + monoSize[second - 9] : early ? 0x192 : plate ? 0x60 : gate ? 0x44 : 0x4A;
-    out.ready = (dual || (d[1] >= 1 && d[1] <= 5)) && n >= 48 + size + tail;
+    const size_t size = through ? 0 : dual ? monoSize[d[1] - 9] + monoSize[second - 9] : early ? 0x192 : plate ? 0x60 : gate ? 0x44 : 0x4A;
+    const size_t used = 48 + fxSize[d[2]] + (d[3] == 5 ? 20 : fxSize[d[3]]);
+    out.ready = (through || dual || (d[1] >= 1 && d[1] <= 5)) && n >= used + size + tail;
     if (! out.ready) return true;
     const uint8_t* r = d + n - tail - size;
     auto word = [] (const uint8_t* q) { return (q[0] << 8) | q[1]; };
@@ -123,7 +150,11 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     // orden en el hardware. Cada uno: tiempo ch1, ch2, nivel ch1, ch2
     for (int s = 0; s < 2; ++s) p.pan[s] = std::min (1.0f, word (d + 20 + 2 * s) / 1024.0f);
     const float inLevel[2] { std::min (1.0f, word (d + 16) / 1024.0f), std::min (1.0f, word (d + 18) / 1024.0f) };
-    if (early || dual)
+    if (through)      // Early Reflection sin ecos y con el sonido directo entero: pasa tal cual
+    {
+        p.algorithm = hole::algEarly; for (int s = 0; s < 2; ++s) { p.direct[s] = 1; p.tap[hole::pre1][s] = { 1, 0 }; p.reverbLevel[s] = inLevel[s]; }
+    }
+    else if (early || dual)
     {
         if (early) readEarly (r, p); else { p.algorithm = hole::algDual; readDual (r, d[1] - 9, second - 9, monoSize[d[1] - 9], p); }
         for (int s = 0; s < 2; ++s) p.reverbLevel[s] *= inLevel[s];
@@ -157,19 +188,10 @@ inline bool parsePatch (const uint8_t* d, size_t n, Patch& out)
     const int zero = room || gate ? 0 : 10;   // Hall y Plate: 15-25 = 0,5-1,5. Room: Spread 5-25 = 0,5-2,5 y Size 5-15 = 0,5-1,5
     p.spread = std::clamp ((spreadRaw - zero) * 0.1f, 0.5f, hole::maxSpread (p.algorithm)); p.size = std::clamp ((sizeRaw - zero) * 0.1f, 0.5f, hole::maxSize (p.algorithm));
     }
-    static constexpr float q[8] { 0.267f, 0.667f, 1.414f, 2.145f, 4.319f, 8.651f, 17.31f, 34.62f };
-    auto lev = [] (int v) { return (v - 120) / 10.0f; };
-    auto stereoEq = [&] (const uint8_t* e) { return hole::EqParams { e[0] != 0, hz (e[2]), lev (e[4]), hz (e[10]), lev (e[12]), q[e[14] & 7], hz (e[6]), lev (e[8]) }; };
-    if (d[3] == 1) p.eq = stereoEq (r - eqSize);
-    bool preDone = d[2] == 0;
-    if (d[2] == 1) { p.preEq = stereoEq (d + 32); preDone = true; }
-    if (d[2] == 4)   // exciter + EQ: el EQ si; el exciter, solo si esta a cero
-    {
-        const uint8_t* e = d + 32;
-        p.preEq = { e[0] != 0, hz (e[6]), lev (e[8]), 1000, 0, 1.414f, hz (e[10]), lev (e[12]) };
-        preDone = e[0] == 0 || (word (e + 2) == 256 && word (e + 4) == 256);
-    }
-    out.otherEffects = ! preDone || d[3] > 1;
+    const uint8_t* e = d + 32;
+    const bool ok = readEffect (d[2], false, e, p.fx[0], p.preEq);
+    out.otherEffects = ! readEffect (d[3], true, e + fxSize[d[2]] + 16, p.fx[1], p.eq) || ! ok;      // algo que The Hole no tiene: ondas especiales o disparo del Autopan
+    for (int s = 0; s < 2; ++s) p.output[s] = level16 (e + fxSize[d[2]] + 2 * s);
     out.p = p;
     return true;
 }

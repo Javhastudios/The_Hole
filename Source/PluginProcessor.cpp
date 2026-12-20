@@ -5,6 +5,7 @@ using namespace juce;
 static String u8 (const char* s) { return String::fromUTF8 (s); }
 static String comma (double v, int dec) { return String (v, dec).replaceCharacter ('.', ','); }
 static double parse (const String& t) { return t.replaceCharacter (',', '.').retainCharacters ("-0123456789.").getDoubleValue(); }
+static const char* const eqFields[7] { "bh", "bd", "mh", "md", "mq", "th", "td" };
 static const char* const tapNames[hole::numTaps] { "Predelay 1", "Predelay 2", "Cross/Center Predelay", "Early Ref. 1", "Early Ref. 2", "2nd Early Ref.", "Cross Early Ref.", "Early Ref. 3", "2nd Predelay", "2nd Cross Predelay" };
 
 AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
@@ -96,9 +97,37 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     {
         const String i = k ? "pre" : "eq", n = k ? "Pre EQ" : "EQ";
         l.add (std::make_unique<AudioParameterBool> (ParameterID (i, 1), n, false));
-        add (i + "bh", n + " Bass Freq", logR (16, 6300, 1), 500, hzT, hzF); add (i + "bd", n + " Bass Level", lin (-12, 12, 0.1f), 0, db);
-        add (i + "mh", n + " Mid Freq", logR (63, 18000, 1), 1000, hzT, hzF); add (i + "md", n + " Mid Level", lin (-12, 12, 0.1f), 0, db); add (i + "mq", n + " Mid Q", logR (0.267f, 34.62f, 0.001f), 1.414f, k2);
-        add (i + "th", n + " Treble Freq", logR (400, 18000, 1), 4000, hzT, hzF); add (i + "td", n + " Treble Level", lin (-12, 12, 0.1f), 0, db);
+        l.add (std::make_unique<AudioParameterBool> (ParameterID (i + "link", 1), n + " L = R", true));
+        for (int s = 0; s < 2; ++s)
+        {
+            const String r = s ? "r" : "", t = s ? " R" : "";
+            add (i + "bh" + r, n + " Bass Freq" + t, logR (16, 6300, 1), 500, hzT, hzF); add (i + "bd" + r, n + " Bass Level" + t, lin (-12, 12, 0.1f), 0, db);
+            add (i + "mh" + r, n + " Mid Freq" + t, logR (63, 18000, 1), 1000, hzT, hzF); add (i + "md" + r, n + " Mid Level" + t, lin (-12, 12, 0.1f), 0, db); add (i + "mq" + r, n + " Mid Q" + t, logR (0.267f, 34.62f, 0.001f), 1.414f, k2);
+            add (i + "th" + r, n + " Treble Freq" + t, logR (400, 18000, 1), 4000, hzT, hzF); add (i + "td" + r, n + " Treble Level" + t, lin (-12, 12, 0.1f), 0, db);
+        }
+    }
+    for (int s = 0; s < 2; ++s) add (s ? "lvr" : "lvl", String ("Output Level ") + (s ? "R" : "L"), lin (-100, 100, 0.1f), 100, pct);
+    for (int q = 0; q < 2; ++q)
+    {
+        const String pre = q ? "Post " : "Pre ";
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID (q ? "xbtype" : "xatype", 1), pre + "Effect", fxNames(), 0));
+        for (int f = 0; f < hole::numFxFields; ++f)
+        {
+            const auto& i = hole::fxInfo (f); const String id = fxId (q, f), n = pre + String (i.name).trim();
+            switch (i.unit)
+            {
+                case '%': add (id, n, lin (i.lo * 100, i.hi * 100, 0.1f), i.def * 100, pct); break;
+                case 'r': add (id, n, logR (i.lo, i.hi, 0.01f), i.def, [] (float v) { return comma (v, v < 1 ? 2 : 1) + " Hz"; }); break;
+                case 'h': add (id, n, logR (i.lo, i.hi, 1), i.def, hzT, hzF); break;
+                case 'd': add (id, n, lin (i.lo, i.hi, 0.1f), i.def, db); break;
+                case 'q': add (id, n, logR (i.lo, i.hi, 0.001f), i.def, k2); break;
+                case 'm': add (id, n, NormalisableRange<float> (i.lo, i.hi, 1, 0.35f), i.def, [] (float v) { return String (roundToInt (v)) + " ms"; }); break;
+                case 'p': add (id, n, lin (i.lo, i.hi, 1), i.def, [] (float v) { return comma (v * 0.025, 3) + " ms"; }, [] (const String& t) { return (float) (parse (t) * 40); }); break;
+                case 'g': l.add (std::make_unique<AudioParameterChoice> (ParameterID (id, 1), n, fxTriggers(), (int) i.def)); break;
+                case 'o': l.add (std::make_unique<AudioParameterChoice> (ParameterID (id, 1), n, StringArray { "Seno", u8 ("Triángulo") }, (int) i.def)); break;
+                default:  l.add (std::make_unique<AudioParameterBool> (ParameterID (id, 1), n + " Inverse", i.def > 0.5f));
+            }
+        }
     }
     return l;
 }
@@ -122,8 +151,13 @@ HoleProcessor::HoleProcessor()
     presetName = factory[1].name;
     auto g = [this] (const String& id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); all[numAll++] = p; return p; };
     revL = g ("revl"); revR = g ("revr"); time = g ("time"); scale = g ("scale"); presence = g ("presence"); high = g ("high"); bassHz = g ("basshz"); bassDb = g ("bassdb");
-    spread = g ("spread"); size = g ("size"); eqOn = g ("eq"); eqBH = g ("eqbh"); eqBD = g ("eqbd"); eqMH = g ("eqmh"); eqMD = g ("eqmd"); eqMQ = g ("eqmq"); eqTH = g ("eqth"); eqTD = g ("eqtd");
-    algo = g ("algo"); preOn = g ("pre"); preBH = g ("prebh"); preBD = g ("prebd"); preMH = g ("premh"); preMD = g ("premd"); preMQ = g ("premq"); preTH = g ("preth"); preTD = g ("pretd");
+    spread = g ("spread"); size = g ("size"); algo = g ("algo");
+    for (size_t k = 0; k < 2; ++k)
+    {
+        const String i = k ? "pre" : "eq"; eqOnV[k] = g (i); eqLink[k] = g (i + "link");
+        for (size_t f = 0; f < 14; ++f) eqV[k][f] = g (i + eqFields[f % 7] + (f < 7 ? "" : "r"));
+        outV[k] = g (k ? "lvr" : "lvl"); fxType[k] = g (k ? "xbtype" : "xatype"); for (int f = 0; f < hole::numFxFields; ++f) fxV[k][(size_t) f] = g (fxId ((int) k, f));
+    }
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) for (int k = 0; k < 2; ++k) taps[(size_t) (t * 4 + s * 2 + k)] = g (tapId (t, s, k == 1));
     for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
     gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet");
@@ -141,8 +175,16 @@ hole::HallParams HoleProcessor::current() const
         p.tap[t][s] = { roundToInt (taps[(size_t) (t * 4 + s * 2)]->load() * 40.0f), taps[(size_t) (t * 4 + s * 2 + 1)]->load() * 0.01f };
     p.reverbLevel[0] = *revL * 0.01f; p.reverbLevel[1] = *revR * 0.01f;
     p.time = *time; p.timeScale = *scale * 0.01f; p.presence = *presence; p.rotateHigh = *high; p.rotateBassHz = *bassHz; p.rotateBassDb = *bassDb; p.spread = *spread; p.size = *size;
-    p.eq = { *eqOn > 0.5f, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD };
-    p.preEq = { *preOn > 0.5f, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD };
+    for (size_t k = 0; k < 2; ++k)
+    {
+        for (size_t s = 0; s < 2; ++s)
+        {
+            const auto* e = eqV[k].data() + (s == 1 && *eqLink[k] < 0.5f ? 7 : 0);
+            (k ? p.preEq : p.eq)[s] = hole::EqParams { eqOnV[k]->load() > 0.5f, e[0]->load(), e[1]->load(), e[2]->load(), e[3]->load(), e[4]->load(), e[5]->load(), e[6]->load() };
+        }
+        p.output[k] = *outV[k] * 0.01f; p.fx[k].type = roundToInt (fxType[k]->load());
+        for (int f = 0; f < hole::numFxFields; ++f) p.fx[k].v[f] = fxV[k][(size_t) f]->load() / fxScale (f);
+    }
     p.algorithm = roundToInt (algo->load());
     p.spread = jmin (hole::maxSpread (p.algorithm), p.spread); p.size = jmin (hole::maxSize (p.algorithm), p.size);
     for (size_t v = 0; v < 3; ++v) p.gate.voice[v] = { roundToInt (gateV[v * 4]->load() * 40.0f), roundToInt (gateV[v * 4 + 1]->load()), gateV[v * 4 + 2]->load() > 0.5f, gateV[v * 4 + 3]->load() };
@@ -251,9 +293,13 @@ void HoleProcessor::applyPreset (const Preset& q)
     // los mutes no son del preset: se quedan como esten
     for (int k = 0; k < 2; ++k)
     {
-        const String i = k ? "pre" : "eq"; const auto& e = k ? p.preEq : p.eq;
-        setParam (i, e.on ? 1.0f : 0.0f); setParam (i + "bh", e.bassHz); setParam (i + "bd", e.bassDb); setParam (i + "mh", e.midHz); setParam (i + "md", e.midDb); setParam (i + "mq", e.midQ);
-        setParam (i + "th", e.trebleHz); setParam (i + "td", e.trebleDb);
+        const String i = k ? "pre" : "eq"; const auto* e = k ? p.preEq : p.eq; bool same = true;
+        for (size_t f = 0; f < 7; ++f) { float v[2]; for (int s = 0; s < 2; ++s) { const float all7[7] { e[s].bassHz, e[s].bassDb, e[s].midHz, e[s].midDb, e[s].midQ, e[s].trebleHz, e[s].trebleDb }; v[s] = all7[f]; setParam (i + eqFields[f] + (s ? "r" : ""), v[s]); } same = same && v[0] == v[1]; }
+        setParam (i, e[0].on ? 1.0f : 0.0f); setParam (i + "link", same ? 1.0f : 0.0f);
+        setParam (k ? "lvr" : "lvl", p.output[k] * 100);
+        // el tipo, con todos sus valores: los de los otros tipos no se tocan
+        const auto& x = p.fx[k]; setParam (k ? "xbtype" : "xatype", (float) x.type);
+        for (int f : hole::fxFields (x.type)) setParam (fxId (k, f), x.v[f] * fxScale (f));
     }
     presetName = q.name;
 }

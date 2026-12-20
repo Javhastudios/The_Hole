@@ -90,7 +90,7 @@ public:
         else if (now.type == monoDelay1)
         {
             float f = fbLev * rd (loop, g0.fb, g1.fb, 1);
-            f = rt.run (rb.run (peq.run (f))); loop.push (x + f);
+            loop.push (rt.run (rb.run (peq.run (x + f))));       // los filtros estan a la entrada de la linea: tambien el primer eco pasa por ellos
             for (int s = 0; s < 2; ++s) early[s] = ts[s].run (bs[s].run (v[sL1L + s] * rd (loop, g0.t1[s], g1.t1[s]) + v[sL2L + s] * rd (loop, g0.t2[s], g1.t2[s]))) + v[sDryL + s] * x;
         }
         else
@@ -145,8 +145,8 @@ private:
         if (p.type == monoPlate)
         {
             const int size = T::position (std::min (1.5f, v[sSize]), 10), spread = T::position (std::min (1.5f, v[sSpread]), 10);
-            static constexpr int from[3] { 0, 1, 3 };                         // izquierda, derecha, centro. El ultimo eco del centro falta cuando no cabe: medido a Size 1,0 y 1,1, no a 0,5
-            for (int i = 0; i < 3; ++i) { for (int k = 0; k < 6; ++k) { g.out[i][k] = T::between (T::kOut[from[i]][k], size); if (i == 2 && g.out[i][k] > 7200) g.out[i][k] = 0; } g.len[i] = T::between (T::kLen[from[i]], size); }
+            static constexpr int from[3] { 0, 1, 3 };                         // izquierda, derecha, centro. El ultimo eco del centro falta cuando no cabe: medido a Size 0,8, 1,0 y 1,1, no a 0,5
+            for (int i = 0; i < 3; ++i) { for (int k = 0; k < 6; ++k) { g.out[i][k] = T::between (T::kOut[from[i]][k], size); if (i == 2 && k == 5 && g.out[i][k] > 6500) g.out[i][k] = 0; } g.len[i] = T::between (T::kLen[from[i]], size); }
             for (int k = 0; k < 2; ++k) g.diff[k] = T::between (T::kIn[0][k], spread);
             for (int s = 0; s < 2; ++s) for (int k = 0; k < 3; ++k) g.ap[s][k] = T::between (T::kAp[s][s][k], spread);
         }
@@ -235,14 +235,14 @@ private:
         auto up = [] (float db) { return std::max (0.0f, db); };
         if (now.type == monoDelay1)
         {
-            peq.peak (v[sPeqF], v[sPeqG], v[sPeqQ]); rb.lowShelf (v[sRbF], v[sRbG]); rt.highShelf (v[sRtF], v[sRtG]);
-            for (int s = 0; s < 2; ++s) { bs[s].lowShelf (v[sBfL + s], v[sBgL + s]); ts[s].highShelf (v[sTfL + s], v[sTgL + s]); }
+            peq.peak (v[sPeqF], v[sPeqG], v[sPeqQ]); rb.bass (v[sRbF], v[sRbG]); rt.treble (v[sRtF], v[sRtG]);
+            for (int s = 0; s < 2; ++s) { bs[s].bass (v[sBfL + s], v[sBgL + s]); ts[s].treble (v[sTfL + s], v[sTgL + s]); }
             fbLev = safe (v[sFbL], up (v[sPeqG]) + up (v[sRbG]) + up (v[sRtG]));
         }
         if (now.type == monoDelay2)
         {
-            pb.lowShelf (v[sPbF], v[sPbG]); pt.highShelf (v[sPtF], v[sPtG]); pfbLev = safe (v[sPfb], up (v[sPbG]) + up (v[sPtG]));
-            for (int s = 0; s < 2; ++s) { xb[s].lowShelf (v[sXbFL + s], v[sXbGL + s]); xt[s].highShelf (v[sXtFL + s], v[sXtGL + s]); xfb[s] = safe (v[sFlL + s], up (v[sXbGL + s]) + up (v[sXtGL + s])); }
+            pb.bass (v[sPbF], v[sPbG]); pt.treble (v[sPtF], v[sPtG]); pfbLev = safe (v[sPfb], up (v[sPbG]) + up (v[sPtG]));
+            for (int s = 0; s < 2; ++s) { xb[s].bass (v[sXbFL + s], v[sXbGL + s]); xt[s].treble (v[sXtFL + s], v[sXtGL + s]); xfb[s] = safe (v[sFlL + s], up (v[sXbGL + s]) + up (v[sXtGL + s])); }
         }
     }
 

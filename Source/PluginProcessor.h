@@ -45,6 +45,12 @@ public:
     static juce::String slotId (int slot, int field) { return "s" + juce::String (slot + 1) + hole::fieldInfo (field).id; }
     static float slotScale (int field) { const char u = hole::fieldInfo (field).unit; return u == 't' ? 0.025f : u == '%' ? 100.0f : 1.0f; }     // del motor al mando
 
+    static juce::String fxId (int slot, int field) { return juce::String (slot ? "xb" : "xa") + hole::fxInfo (field).id; }        // 0 antes, 1 despues
+    static float fxScale (int field) { return hole::fxInfo (field).unit == '%' ? 100.0f : 1.0f; }
+    static juce::StringArray fxNames() { return { "Sin efecto", "Phaser", "Flanger", "Exciter", "Exciter mono", "Gate", "Autopan" }; }
+
+    static juce::StringArray fxTriggers() { return { "Entrada L", "Entrada R", "Entrada L+R", "Salida L", "Salida R", "Salida L+R" }; }
+
     // Listas de ecos: 0 Early Reflection (48), 1 y 2 las de los dobles (23). Se guardan con el proyecto; no son parametros del DAW
     static int ecoCount (int set) { return set == 0 ? hole::kEarly : hole::kMonoEarly; }
     float eco (int set, int k, int side, bool level) const { return ecos[(size_t) set][(size_t) k][(size_t) side][level ? 1 : 0].load(); }
@@ -60,17 +66,19 @@ private:
     float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
     hole::Reverb reverb;
-    std::array<std::atomic<float>*, 320> all {};
-    std::array<float, 320> last {};
+    std::array<std::atomic<float>*, 448> all {};
+    std::array<float, 448> last {};
     std::atomic<float> ecos[3][hole::kEarly][2][2];
     int lastEco = -1;
     std::array<std::array<std::atomic<float>*, hole::numSlotFields>, 2> slotV {};
-    std::array<std::atomic<float>*, 2> slotType {}, panV {}, dirV {}, sndV {}, out1V {};
+    std::array<std::atomic<float>*, 2> slotType {}, panV {}, dirV {}, sndV {}, out1V {}, outV {}, fxType {}, eqOnV {}, eqLink {};
+    std::array<std::array<std::atomic<float>*, hole::numFxFields>, 2> fxV {};
+    std::array<std::array<std::atomic<float>*, 14>, 2> eqV {};          // despues y antes: siete mandos de L (o de los dos) y siete de R
     std::atomic<float>* erSend;
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
     std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT;
-    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *eqOn, *eqBH, *eqBD, *eqMH, *eqMD, *eqMQ, *eqTH, *eqTD, *algo, *preOn, *preBH, *preBD, *preMH, *preMD, *preMQ, *preTH, *preTD, *mix, *gain;
+    std::atomic<float>*revL, *revR, *time, *scale, *presence, *high, *bassHz, *bassDb, *spread, *size, *algo, *mix, *gain;
     juce::SmoothedValue<float> wetS, dryS;
     juce::AudioBuffer<float> tmp;
     size_t numAll = 0;
