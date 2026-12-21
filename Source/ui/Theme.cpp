@@ -280,6 +280,11 @@ void HoleLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
     back.addCentredArc (c.x, c.y, rad, rad, 0, start, end, true); arc.addCentredArc (c.x, c.y, rad, rad, 0, jmin (zero, a), jmax (zero, a), true);
     g.setColour (theme::line); g.strokePath (back, PathStrokeType (4, PathStrokeType::curved, PathStrokeType::rounded));
     g.setColour (theme::acc); g.strokePath (arc, PathStrokeType (4, PathStrokeType::curved, PathStrokeType::rounded));
+    if (s.getProperties().contains ("mark"))      // rayita: la posicion de referencia (COLOR y Movimiento: Blackhole)
+    {
+        const float m = start + (float) (double) s.getProperties()["mark"] * (end - start);
+        g.setColour (theme::accSoft); g.drawLine ({ c.getPointOnCircumference (rad - 5, m), c.getPointOnCircumference (rad + 5, m) }, 2.5f);
+    }
     g.setColour (theme::panel2); g.fillEllipse (Rectangle<float> (rad * 1.5f, rad * 1.5f).withCentre (c));
     g.setColour (theme::inkStrong); g.drawLine ({ c.getPointOnCircumference (rad * 0.3f, a), c.getPointOnCircumference (rad * 0.68f, a) }, 2.5f);
 }

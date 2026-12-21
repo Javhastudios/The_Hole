@@ -270,6 +270,14 @@ int main()
           const double e0 = energy (x, 48000, 2.8, 3.0), e1 = energy (x, 48000, 3.2, 3.4), e2 = energy (x, 48000, 8.0, 8.2);
           check (e1 > 0.05 * e0, "Infinite: al quitarlo se apaga poco a poco", 10 * std::log10 (e1 / e0)); check (e2 < 1e-4 * e0, "Infinite: al volver no salta lo de antes", 10 * std::log10 (e2 / e0 + 1e-30)); }
         { auto q = h; q.move = 0; V l, d; run (q, 2, l, d); V l2, d2; run (h, 2, l2, d2); check (l == l2, "Movimiento a 0: nada"); }
+        // Shimmer: aparece una octava por encima, y al maximo no se dispara
+        { auto q = h; q.shimmer = 0.8f; q.shimmerSemis = 12; Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = 48000 * 8; V a ((size_t) n), x ((size_t) n), y ((size_t) n);
+          for (int i = 0; i < 19200; ++i) a[(size_t) i] = 0.3f * (float) std::sin (6.2831853 * 440 * i / 48000.0) * (float) std::min (1.0, std::min (i / 480.0, (19200 - i) / 480.0));
+          for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
+          auto band = [&] (double f) { double c = 0, s2 = 0; for (int i = 48000; i < 57600; ++i) { c += x[(size_t) i] * std::cos (6.2831853 * f * i / 48000); s2 += x[(size_t) i] * std::sin (6.2831853 * f * i / 48000); } return c * c + s2 * s2; };
+          check (band (880) > 0.03 * band (440), "Shimmer: sube una octava", 10 * std::log10 (band (880) / band (440))); }
+        { auto q = h; q.shimmer = 1; V l, d; run (q, 20, l, d); check (peak (l) < 2.5, "Shimmer al maximo: no se dispara", peak (l)); }
+        { auto q = h; q.shimmerSemis = -12; V l, d; run (q, 4, l, d); check (l == l0, "Shimmer a 0: nada"); }
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
     }

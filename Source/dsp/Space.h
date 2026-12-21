@@ -2,6 +2,9 @@
 // Extras propios de The Hole (el hardware no los tiene): COLOR, Feedback, Infinite y Freeze.
 // A 0, o apagados, no tocan nada: los presets del hardware suenan igual. Todo a 40 kHz.
 #include "Blocks.h"
+#ifndef KSHIM
+#define KSHIM 3.2f      // al 100 % el Shimmer justo se sostiene (medido con dos presets)
+#endif
 #ifndef KGLP
 #define KGLP 0.1f
 #endif
@@ -45,13 +48,14 @@ struct Glue
     void run (float& L, float& R, float c, float mv)
     {
         if (c <= 0) return;
-        const float m = 0.5f * c, in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = 1 - KGLP * mv;
-        const float A = std::cos (1.335f * c), B = std::sin (1.335f * c);      // al maximo queda algo de lo nitido (0,85 del camino)
+        // c y mv valen 1 en la posicion de Blackhole (70 % del mando) y hasta 1,43 por encima
+        const float m = 0.5f * std::min (1.0f, c), in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = std::max (0.5f, 1 - KGLP * mv), g = 0.5f + 0.45f * std::max (0.0f, c - 1);
+        const float A = std::cos (std::min (1.5707963f, 1.335f * c)), B = std::sin (std::min (1.5707963f, 1.335f * c));      // en Blackhole queda algo de lo nitido; por encima, nada
         float o[2];
         for (int s = 0; s < 2; ++s)
         {
             float y = in[s];
-            for (auto& q : ap[s]) y = q.run (y, 0.5f, 2 + 10 * mv);
+            for (auto& q : ap[s]) y = q.run (y, g, 2 + 10 * mv);
             lp[s] += a * (y - lp[s]); o[s] = lp[s];
         }
         L = A * L + B * o[0]; R = A * R + B * o[1];
@@ -78,13 +82,35 @@ struct Shifter
     }
 };
 
+// Cambio de tono para el Shimmer: dos lecturas de una linea que avanzan mas deprisa (o mas despacio) que la escritura,
+// cruzandose con un fundido suave. Ventana de unos 50 ms: suena granulado si se escucha solo, pero dentro de la cola no se nota
+struct Pitch
+{
+    Line l; float win = 2048, ph = 0;
+    void make (float w) { l.make (13); win = w; }
+    void clear() { l.clear(); ph = 0; }
+    float run (float x, float ratio)
+    {
+        l.push (x);
+        ph += (1 - ratio) / win; ph -= std::floor (ph);
+        float y = 0;
+        for (float p : { ph, ph + 0.5f - (ph >= 0.5f ? 1.0f : 0.0f) })
+        {
+            const float w = std::sin (3.14159265f * p);
+            y += w * w * readFrac (l, 3 + p * win);
+        }
+        return y;
+    }
+};
+
 // Feedback: lo que sale de la reverb vuelve a entrar, filtrado por Graves (paso alto) y Brillo (paso bajo).
 // Un limitador limpio, sin saturar, impide que se dispare
 struct Feedback
 {
-    ModAp ap[2][3]; Shifter shift[2];
+    ModAp ap[2][3]; Shifter shift[2]; Pitch pitch[2];
     Feedback()
     {
+        pitch[0].make (2048); pitch[1].make (1931);
         static constexpr float D[2][3] { { 149, 347, 773 }, { 167, 373, 811 } };
         for (int s = 0; s < 2; ++s) for (int k = 0; k < 3; ++k) ap[s][k].make (D[s][k], 0.37f + 0.29f * (float) k + 0.13f * (float) s, 0.3f * (float) k + 0.5f * (float) s);
     }
@@ -94,24 +120,28 @@ struct Feedback
         hpA = 1 / (1 + 6.2831853f * std::max (10.0f, lowHz) / 40000);
         lpB = 1 - std::exp (-6.2831853f * std::min (highHz, 18000.0f) / 40000);
     }
-    void clear() { for (int s = 0; s < 2; ++s) hpY[s] = hpX[s] = l1[s] = l2[s] = sig[s] = 0; env = 0; for (auto& q : ap) for (auto& a : q) a.clear(); for (auto& q : shift) q.clear(); }
+    void clear() { for (int s = 0; s < 2; ++s) hpY[s] = hpX[s] = l1[s] = l2[s] = sig[s] = 0; env = 0; for (auto& q : ap) for (auto& a : q) a.clear(); for (auto& q : shift) q.clear(); for (auto& q : pitch) q.clear(); }
     // amount de 0 a 1; norm: 1 / raiz de la energia que devuelve la reverb (la calcula Hall)
-    void capture (const float* y, float amount, float norm)
+    // shim: cantidad del Shimmer (0 a 1), semis: su cambio de tono. Va aparte del Feedback: comparten Graves, Brillo y limitador
+    void capture (const float* y, float amount, float norm, float shim = 0, float semis = 12)
     {
-        if (amount <= 0) { sig[0] = sig[1] = 0; env *= 0.99985f; return; }      // apagado: no gasta
+        if (amount <= 0 && shim <= 0) { sig[0] = sig[1] = 0; env *= 0.99985f; return; }      // apagados: no gastan
         float v[2];
         for (int s = 0; s < 2; ++s)
         {
             const float h = hpA * (hpY[s] + y[s] - hpX[s]); hpX[s] = y[s]; hpY[s] = h;
             l1[s] += lpB * (h - l1[s]); l2[s] += lpB * (l1[s] - l2[s]); v[s] = l2[s];
         }
+        float sh[2] {};
+        if (shim > 0) { const float r = std::exp2 (semis / 12); for (int s = 0; s < 2; ++s) sh[s] = pitch[s].run (v[s], r); }
         // Difusores que se mueven y un poco de cruce: asi ninguna frecuencia se queda resonando vuelta tras vuelta
         { const float a = v[0], b = v[1]; v[0] = 0.8f * a + 0.2f * b; v[1] = 0.8f * b + 0.2f * a; }
         for (int s = 0; s < 2; ++s) { for (auto& q : ap[s]) v[s] = q.run (v[s], 0.6f, 24); v[s] = shift[s].run (v[s], s ? -1.5f : 1.5f); }      // izquierda sube, derecha baja
         const float p = std::max (std::abs (y[0]), std::abs (y[1]));          // vigila lo que sale
         env = p > env ? p : env * 0.99985f;                               // vuelve en unos 0,2 s
         const float lim = env > 0.35f ? 0.35f / env : 1.0f, g = kMax * amount * norm * lim;
-        for (int s = 0; s < 2; ++s) sig[s] = g * v[s];
+        const float gs = KSHIM * kMax * shim * norm * lim;
+        for (int s = 0; s < 2; ++s) sig[s] = g * v[s] + gs * sh[s];
     }
     static constexpr float kMax = 0.97f;      // al 100 %, cada vuelta devuelve casi todo
 };

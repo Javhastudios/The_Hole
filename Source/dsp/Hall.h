@@ -54,6 +54,7 @@ struct HallParams
     float move = 0;             // Movimiento: la cola se mueve y, como en Blackhole, pierde agudos antes
     float feedback = 0, fbLowHz = 150, fbHighHz = 7000;   // lo que sale vuelve a entrar, con Graves y Brillo
     bool infinite = false, freeze = false;               // la cola no se apaga (Hall, Room y Plate); Freeze cierra ademas la entrada
+    float shimmer = 0, shimmerSemis = 12;                // Shimmer: otra vuelta, aparte del Feedback, que sube (o baja) de tono cada vez
 };
 
 struct Eq
@@ -152,7 +153,7 @@ public:
             feed[s] *= enter;
         }
 
-        if (! gate && color > 0) { const float m = 0.5f * color, a = feed[0], b = feed[1]; feed[0] = (1 - m) * a + m * b; feed[1] = (1 - m) * b + m * a; }
+        if (! gate && color > 0) { const float m = 0.5f * std::min (1.0f, color), a = feed[0], b = feed[1]; feed[0] = (1 - m) * a + m * b; feed[1] = (1 - m) * b + m * a; }
         // Lineas: 0 LA, 1 LB, 2 RA, 3 RB y, en Plate, 4 LC, 5 RC
         const int lines = gate ? 0 : plate ? 6 : 4;
         static constexpr int side[6] { 0, 0, 1, 1, 0, 1 }, dest[6] { 0, 3, 2, 1, 4, 5 };
@@ -165,7 +166,7 @@ public:
             for (int k = 0; k < 6; ++k) y += weight[k] * x (line[i], g0.out[i][k], g1.out[i][k]);
             tank[side[i]] += i == 1 && ! plate ? y * 1.0268f : y;
         }
-        const float k = std::max (hh, move);       // difusores que se mueven dentro de cada vuelta: Movimiento, e Infinite para que no suene a bucle
+        const float k = std::min (1.0f, std::max (hh, move));       // difusores que se mueven dentro de cada vuelta: Movimiento, e Infinite para que no suene a bucle
         if (k <= 0) for (int i = 0; i < lines; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
         else
         {
@@ -317,7 +318,7 @@ private:
     void space (float& l, float& r)
     {
         glue.run (l, r, color, move);
-        const float y[2] { l, r }; loop.capture (y, fbAmt, fbNorm);
+        const float y[2] { l, r }; loop.capture (y, fbAmt, fbNorm, shAmt, shSemis);
     }
 
     // Efecto y ecualizador de despues
@@ -388,9 +389,9 @@ private:
         bool c = go (now.time, target.time);
         c |= go (now.gate.release, target.gate.release); c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
-        c |= go (now.color, target.color); c |= go (now.move, target.move); move = now.move; go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
+        c |= go (now.color, target.color); c |= go (now.move, target.move); move = now.move / kRef; go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
         if (now.infinite != target.infinite || now.freeze != target.freeze) { now.infinite = target.infinite; now.freeze = target.freeze; c = true; }
-        go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); color = now.color; loop.set (now.fbLowHz, now.fbHighHz);
+        go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); go (shAmt, now.freeze && hasHold (now) ? 0.0f : target.shimmer); color = now.color / kRef; shSemis = target.shimmerSemis; loop.set (now.fbLowHz, now.fbHighHz);
         for (auto [n, t] : { std::pair<EqParams*, const EqParams*> { &now.eq[0], &target.eq[0] }, { &now.eq[1], &target.eq[1] }, { &now.preEq[0], &target.preEq[0] }, { &now.preEq[1], &target.preEq[1] } })
         {
             c |= go (n->bassHz, t->bassHz); c |= go (n->bassDb, t->bassDb); c |= go (n->midHz, t->midHz); c |= go (n->midDb, t->midDb);
@@ -427,7 +428,7 @@ private:
             const float z = shelf[i].z; shelf[i].lowShelf (0.725 * now.rotateBassHz, D); shelf[i].z = z;
         }
         lbGain = (float) std::pow (10.0, lbDb / 20);
-        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - KDARK * now.move);    // Movimiento: cada vuelta, algo mas oscura
+        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - KDARK * now.move / kRef);    // Movimiento: cada vuelta, algo mas oscura
         // Al 100 %, la cola justo empieza a sostenerse (medido con 45 presets: el punto en que se sostiene cae hacia el 85 % del mando en todos los tipos)
         fbNorm = (float) ((now.algorithm <= algPlate ? 0.56 : now.algorithm == algEarly ? 0.2 : 0.11) / std::sqrt (std::max (0.05, returned())));
         for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); }
@@ -443,6 +444,8 @@ private:
     Fx fx[2];
     bool pending = false, ducking = false, hold = false;
     Glue glue; Feedback loop; ModAp loopAp[6][2];
+    static constexpr float kRef = 0.7f;      // COLOR y Movimiento al 70 % suenan como el Blackhole del usuario (con su modulacion)
+    float shAmt = 0, shSemis = 12;
     float color = 0, move = 0, fbAmt = 0, fbNorm = 1, inGate = 1, tankEnv = 0, hh = 0;
     MonoSlot slot[2];
     unsigned count = 0;

@@ -6,6 +6,13 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.12.0 (21/12/2026): Shimmer, y Blackhole en el 70 %
+- **COLOR y Movimiento recalibrados** (petición del usuario): al 70 % suenan como su Blackhole con modulación, y lo marca una rayita naranja en el mando. Por encima siguen: COLOR funde del todo
+  y aprieta los difusores (g hasta 0,64); Movimiento mueve más y oscurece más.
+- **Shimmer** (aparte del Feedback; comparten Graves, Brillo y limitador): otra vuelta que cambia de tono cada vez. **Tono** de −24 a +24 semitonos, +12 de salida. Cambio de tono de
+  dos lecturas que se cruzan (ventanas de 51 y 48 ms, una por lado). Al 80 % florece y se apaga en unos 10 s; al 100 % se sostiene. En Freeze se para.
+- La pestaña Color queda: COLOR, Movimiento | Feedback, Shimmer, Tono | Graves, Brillo | Infinite, Freeze.
+
 ## Versión 0.11.0 (21/12/2026): Movimiento aparte, e Infinite sin golpes
 - **Hallazgo** con una segunda toma del Blackhole del usuario, sin modulación y Mix 100: **lo oscuro viene de la modulación**. Sin ella, la cola dura lo mismo en todas las bandas (unos 16 s)
   y es brillante (8 kHz +9 dB frente a 1 kHz a los 2 s); con Depth 51, 8 kHz dura 5 s y queda a −16 dB.
