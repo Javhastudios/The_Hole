@@ -277,6 +277,11 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     for (auto* b : { &infBtn, &frzBtn }) { b->colour = theme::accSoft; panel.addChildComponent (b); }
     infBtn.setName ("infinitebtn"); frzBtn.setName ("freezebtn"); colorTab.setName ("tabcolor");
     infBtn.onClick = [this] { flip ("infinite"); }; frzBtn.onClick = [this] { flip ("freeze"); };
+    // Inversa: pestaña propia
+    for (auto& k : { std::pair<const char*, const char*> { "invtime", "Subida" }, { "invnorm", "Reverb normal" } }) panel.addChildComponent (invKnobs.add (new Knob (proc, k.first, k.second)));
+    invBtn.colour = theme::accSoft; invBtn.setName ("invbtn"); invTab.setName ("tabinv"); panel.addChildComponent (invBtn); panel.addAndMakeVisible (invTab);
+    invBtn.onClick = [this] { flip ("inv"); }; invTab.onClick = [this] { showInv = true; showColor = false; showStrip(); };
+    whisBtn.colour = theme::accSoft; whisBtn.setName ("swhisbtn"); panel.addChildComponent (whisBtn); whisBtn.onClick = [this] { flip ("swhis"); };
     panel.addAndMakeVisible (out.add (new Knob (proc, "mix", "Mezcla"))); panel.addAndMakeVisible (out.add (new Knob (proc, "gain", "Salida")));
 
     // orden: fila, lado, tiempo/nivel
@@ -324,7 +329,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
     hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); }; earlyBtn.onClick = [alg] { alg (4); }; dualBtn.onClick = [alg] { alg (5); }; springBtn.onClick = [alg] { alg (6); };
     preTab.setName ("tabpre"); postTab.setName ("tabpost"); eqPage.setName ("pageeq"); fxPage.setName ("pagefx"); eqLink.setName ("eqlinkbtn"); eqSide.setName ("eqsidebtn");
-    preTab.onClick = [this] { showPre = true; showColor = false; showStrip(); }; postTab.onClick = [this] { showPre = false; showColor = false; showStrip(); }; colorTab.onClick = [this] { showColor = true; showStrip(); };
+    preTab.onClick = [this] { showPre = true; showColor = showInv = false; showStrip(); }; postTab.onClick = [this] { showPre = false; showColor = showInv = false; showStrip(); }; colorTab.onClick = [this] { showColor = true; showInv = false; showStrip(); };
     eqPage.onClick = [this] { showFx = false; showStrip(); }; fxPage.onClick = [this] { showFx = true; showStrip(); };
     // Al separar los lados, el derecho empieza donde estaba el izquierdo
     eqLink.onClick = [this]
@@ -367,13 +372,16 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
     for (int s = 0; s < 6; ++s) pans[s < 4 ? s : s == 4 ? 4 : 7]->setBounds (1080, 586 + (s < 4 ? s + 1 : s == 4 ? 0 : 5) * 21, 50, 19);      // Entrada, la primera; Retraso, la ultima
     locks[0].setBounds (898, 590, 14, 14); locks[2].setBounds (969, 590, 14, 14); locks[1].setBounds (1133, 588, 14, 14);
-    preTab.setBounds (16, 588, 58, 26); postTab.setBounds (77, 588, 82, 26); colorTab.setBounds (162, 588, 64, 26); eqPage.setBounds (16, 618, 58, 26); fxPage.setBounds (77, 618, 82, 26);
+    preTab.setBounds (16, 588, 58, 26); postTab.setBounds (77, 588, 82, 26); colorTab.setBounds (162, 588, 64, 26); eqPage.setBounds (16, 618, 46, 26); fxPage.setBounds (65, 618, 72, 26);
     eqBtn.setBounds (16, 648, 143, 26); eqLink.setBounds (16, 678, 58, 26); eqSide.setBounds (77, 678, 82, 26);
     for (auto& c : fxType) c.setBounds (16, 648, 143, 28);
     for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (232 + i * 93, 590, 93, 116);
     fxPre.setBounds (236, 592, 650, 110); fxPost.setBounds (236, 592, 650, 110);
     for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (230 + i * 76 + (i > 1 ? 12 : 0) + (i > 4 ? 12 : 0), 590, 76, 116);
     infBtn.setBounds (794, 598, 90, 26); frzBtn.setBounds (794, 630, 90, 26);
+    invTab.setBounds (140, 618, 86, 26); invBtn.setBounds (244, 600, 150, 28);
+    for (int i = 0; i < invKnobs.size(); ++i) invKnobs[i]->setBounds (410 + i * 92, 590, 88, 116);
+    whisBtn.setBounds (640, 436, 122, 26);
     for (int i = 0; i < 2; ++i) out[i]->setBounds (900 + i * 68, 590, 68, 116);
     showStrip();
 
@@ -392,7 +400,7 @@ void HoleEditor::arrange()
     const bool early = a == hole::algEarly, dual = a == hole::algDual, spring = a == hole::algSpring;
     for (int i = co + 2; i < co + 5; ++i) nums[i]->setVisible (early);
     for (int s = 0; s < 2; ++s) nums[s]->setVisible (! dual && ! spring);
-    ecoList.setVisible (early); link.setVisible (! dual && ! spring);
+    ecoList.setVisible (early); link.setVisible (! dual && ! spring); whisBtn.setVisible (spring);
     for (auto* c : { (Component*) &slot1, (Component*) &slot2, (Component*) &type1, (Component*) &type2 }) c->setVisible (dual);
     int y = 306;
     for (auto& r : rows (a))
@@ -428,9 +436,10 @@ void HoleEditor::arrange()
 
 void HoleEditor::showStrip()
 {
-    for (auto* k : extra) k->setVisible (showColor); infBtn.setVisible (showColor); frzBtn.setVisible (showColor);
-    for (auto* b : { (Component*) &eqPage, (Component*) &fxPage }) b->setVisible (! showColor);
-    if (showColor)
+    for (auto* k : extra) k->setVisible (showColor && ! showInv); infBtn.setVisible (showColor && ! showInv); frzBtn.setVisible (showColor && ! showInv);
+    for (auto* k : invKnobs) k->setVisible (showInv); invBtn.setVisible (showInv);
+    for (auto* b : { (Component*) &eqPage, (Component*) &fxPage }) b->setVisible (! showColor && ! showInv);
+    if (showColor || showInv)
     {
         for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setVisible (false);
         for (auto* c : { (Component*) &fxPre, (Component*) &fxPost, (Component*) &fxType[0], (Component*) &fxType[1], (Component*) &eqBtn, (Component*) &eqLink, (Component*) &eqSide }) c->setVisible (false);
@@ -551,7 +560,10 @@ void HoleEditor::timerCallback()
     muteE.setOn (raw ("mutee")); muteT.setOn (raw ("mutet"));
     for (int k = 0; k < 3; ++k) if (locks[k].on != proc.locked (k)) { locks[k].on = proc.locked (k); locks[k].repaint(); }
     for (int v = 0; v < 3; ++v) { const bool r = proc.apvts.getRawParameterValue (HoleProcessor::gateId (v, 'd'))->load() > 0.5f; gateDir[v]->setOn (r); gateDir[v]->setButtonText (r ? u8 ("Al revés") : String ("Normal")); }
-    preTab.setOn (showPre && ! showColor); postTab.setOn (! showPre && ! showColor); colorTab.setOn (showColor);
+    preTab.setOn (showPre && ! showColor && ! showInv); postTab.setOn (! showPre && ! showColor && ! showInv); colorTab.setOn (showColor && ! showInv); invTab.setOn (showInv);
+    { const bool on = raw ("inv"); invBtn.setOn (on); invBtn.setButtonText (on ? "Inversa encendida" : "Inversa apagada"); invTab.dot = true; invTab.dotOn = on; for (auto* k : invKnobs) k->setAlpha (on ? 1.0f : 0.4f);
+      const int lat = proc.getLatencySamples(); if (lat != shownLatency) { shownLatency = lat; panel.repaint(); } }
+    whisBtn.setOn (raw ("swhis"));
     infBtn.setOn (raw ("infinite")); frzBtn.setOn (raw ("freeze"));
     colorTab.dot = true; colorTab.dotOn = proc.apvts.getRawParameterValue ("color")->load() > 0 || proc.apvts.getRawParameterValue ("move")->load() > 0 || proc.apvts.getRawParameterValue ("fb")->load() > 0 || raw ("infinite") || raw ("freeze");
     { const bool tail = shownAlgo <= hole::algPlate || shownAlgo == hole::algSpring; infBtn.setAlpha (tail ? 1.0f : 0.4f); frzBtn.setAlpha (tail ? 1.0f : 0.4f); }
@@ -559,7 +571,7 @@ void HoleEditor::timerCallback()
     for (auto* b : { &preTab, &postTab, &eqPage, &fxPage }) b->dot = true;       // el punto avisa de lo que esta encendido
     preTab.dotOn = pOn || fx0; postTab.dotOn = eOn || fx1; eqPage.dotOn = showPre ? pOn : eOn; fxPage.dotOn = showPre ? fx0 : fx1;
     eqPage.setOn (! showFx); fxPage.setOn (showFx); eqBtn.setButtonText ((showPre ? pOn : eOn) ? "EQ encendido" : "EQ apagado");
-    const bool tied = raw (showPre ? "prelink" : "eqlink"); if (! showColor && tied != eqLink.isOn()) showStrip();
+    const bool tied = raw (showPre ? "prelink" : "eqlink"); if (! showColor && ! showInv && tied != eqLink.isOn()) showStrip();
     for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setAlpha ((q < 2 ? eOn : pOn) ? 1.0f : 0.4f);
     fxPre.refresh(); fxPost.refresh();
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) nums[2 + t * 4 + s * 2]->setAlpha (nums[3 + t * 4 + s * 2]->getValue() != 0 ? 1.0f : 0.45f);   // sin nivel, el tiempo no cuenta
@@ -586,14 +598,27 @@ void HoleEditor::paintPanel (Graphics& g)
         g.drawFittedText (u8 ("Tres muelles por lado, medidos con una unidad de muelles. El sonido llega a los 23,7 ms en un golpe limpio y "
                               "luego rebota: cada vuelta, los agudos llegan algo más tarde que los graves.\n\n"
                               "Empuje: como el Input de la unidad. Cada número sube unos 4 dB y, al apretar, satura y se sujeta.\n\n"
-                              "Mute Reflexiones quita el primer golpe; Mute Cola, los rebotes. Duración y Brillo, de salida, los de la unidad."),
+                              "Mute Reflexiones quita el primer golpe; Mute Cola, los rebotes. Duración y Brillo, de salida, los de la unidad.\n\n"
+                              "Silbidos: los agudos que la unidad suelta tarde, de 4 a 7 kHz y hacia 1,5 s. Apagados de salida."),
                           28, 292, 570, 260, Justification::topLeft, 14);
     }
     if (! dual && ! spring) for (int s = 0; s < 2; ++s)
     {
         g.setColour (s ? cR : cL); g.drawText (String (s ? "R" : "L") + "  tiempo", 250 + s * 178, 284, 84, 18, Justification::centred); g.drawText ("nivel", 338 + s * 178, 284, 80, 18, Justification::centred);
     }
-    if (showColor)
+    if (spring) { g.setColour (theme::mute); g.setFont (theme::font (12.0f)); g.drawText (u8 ("Agudos tardíos, 4 a 7 kHz"), 770, 436, 240, 26, Justification::centredLeft); }
+    if (showInv)
+    {
+        const int lat = proc.getLatencySamples(); const double ms = lat / std::max (1.0, proc.getSampleRate()) * 1000;
+        g.setColour (theme::ink); g.setFont (theme::font (12.5f));
+        g.drawFittedText (u8 ("La reverb que haya puesta, dada la vuelta: crece antes del sonido y acaba justo en él. Vale con cualquier preset.\n"
+                              "Para que pueda sonar antes, todo sale retrasado lo que dure la subida (y un poco más). El DAW lo compensa al mezclar; para tocar en directo no sirve.\n"
+                              "Reverb normal: la de siempre, después del sonido, para envolverlo por los dos lados."),
+                          600, 594, 280, 112, Justification::topLeft, 8);
+        g.setColour (theme::mute); g.setFont (theme::font (11.5f));
+        g.drawText (lat > 0 ? u8 ("Retraso: ") + String (roundToInt (ms)) + " ms" : String (u8 ("Sin retraso")), 244, 636, 150, 20, Justification::centredLeft);
+    }
+    if (showColor && ! showInv)
     {
         g.setColour (theme::mute); g.setFont (theme::font (12.0f));
         g.setFont (theme::font (11.0f));

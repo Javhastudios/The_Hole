@@ -139,6 +139,27 @@ int main (int argc, char** argv)
         auto* kd = find (*ed, "sdrive"); check (kd && kd->isShowing() && ! find (*ed, "time")->isShowing(), "Muelle: se ven sus mandos");
         shot (*ed, out.getChildFile ("21-muelle.png")); p.prepareToPlay (48000, 512); const float g = render (p, 2); check (g > 0.01f && g < 4, "Muelle: suena " + String (g, 3));
         set ("sdrive", 9); const auto c = p.current(); check (c.algorithm == hole::algSpring && std::abs (c.spring.drive - 9) < 0.01f, "Muelle: el Empuje llega al motor");
+        auto* wb = dynamic_cast<Button*> (find (*ed, "swhisbtn")); check (wb && wb->isShowing() && ! p.current().spring.whistle, "Muelle: Silbidos, apagados de salida");
+        if (wb) wb->triggerClick(); wait (250); check (p.current().spring.whistle, "Muelle: Silbidos se encienden"); shot (*ed, out.getChildFile ("22-silbidos.png"));
+        set ("sdrive", 4);
+    }
+    {   // Inversa: la reverb dada la vuelta, con el retraso avisado al DAW
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
+        p.applyPreset (p.factory[1]); click ("tabinv"); auto* kt = find (*ed, "invtime"); check (kt && kt->isShowing() && ! find (*ed, "eqbh")->isShowing() && ! find (*ed, "color")->isShowing(), "la pestana Inversa se abre");
+        check (p.getLatencySamples() == 0, "apagada: sin retraso");
+        click ("invbtn"); set ("invtime", 1.5f); set ("invnorm", -60); wait (600);
+        check (p.getLatencySamples() == hole::Reverb::latencyFor (1.5f, 48000), "encendida: el DAW sabe el retraso (" + String (p.getLatencySamples()) + ")");
+        p.prepareToPlay (48000, 512); check (p.getLatencySamples() == hole::Reverb::latencyFor (1.5f, 48000), "al preparar ya esta lista");
+        set ("mix", 50);
+        {   // un golpe: la reverb al reves crece antes del original y el original llega justo en el retraso
+            const int L = p.getLatencySamples(), n = L + 48000; AudioBuffer<float> b (2, n); b.clear(); b.setSample (0, 0, 1); b.setSample (1, 0, 1); MidiBuffer m;
+            for (int i = 0; i < n; i += 512) { AudioBuffer<float> c (b.getArrayOfWritePointers(), 2, i, jmin (512, n - i)); p.processBlock (c, m); }
+            const float atL = b.getSample (0, L); float before = 0, swell = 0; for (int i = 0; i < L - 48000 * 2; ++i) before = jmax (before, std::abs (b.getSample (0, i))); for (int i = L - 4800; i < L - 50; ++i) swell = jmax (swell, std::abs (b.getSample (0, i)));
+            check (atL > 0.45f && before < 1e-6f && swell > 0.002f, "Inversa: crece antes del original, que llega en su sitio (" + String (atL, 3) + ", " + String (swell, 4) + ")"); }
+        set ("mix", 100); shot (*ed, out.getChildFile ("23-inversa.png"));
+        p.applyPreset (p.own[3]); check (p.apvts.getRawParameterValue ("inv")->load() > 0.5f, "Inversa: sigue encendida al cambiar de preset");
+        click ("invbtn"); wait (300); p.prepareToPlay (48000, 512); check (p.getLatencySamples() == 0, "apagada otra vez: sin retraso");
+        click ("tabpost");
     }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;

@@ -67,6 +67,11 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     add ("sdrive", "Empuje", lin (1, 10, 0.1f), 4, [] (float v) { return comma (v, 1); });
     add ("stime", u8 ("Duración del muelle"), logR (0.5f, 10, 0.01f), 2.7f, [] (float v) { return comma (v, 2) + " s"; });
     add ("stone", "Brillo del muelle", lin (-100, 100, 1), 0, [] (float v) { const int n = roundToInt (v); return (n > 0 ? "+" : "") + String (n) + " %"; });
+    l.add (std::make_unique<AudioParameterBool> (ParameterID ("swhis", 1), "Silbidos del muelle", false));
+    // Inversa (propia): la reverb dada la vuelta, que crece antes del sonido. Retrasa todo lo que dure la subida
+    l.add (std::make_unique<AudioParameterBool> (ParameterID ("inv", 1), "Inversa", false));
+    add ("invtime", "Inversa Subida", NormalisableRange<float> (hole::kRevMin, hole::kRevMax, 0.01f, 0.6f), 2, [] (float v) { return comma (v, 2) + " s"; });
+    add ("invnorm", "Inversa Reverb normal", NormalisableRange<float> (-60, 6, 0.1f, 2.6f), -60, [db] (float v) { return v <= -59.95f ? String ("-inf") : db (v); }, [] (const String& t) { return t.containsIgnoreCase ("inf") ? -60.0f : (float) parse (t); });
     add ("grel", "Release Form", lin (5, 100, 5), 50, [] (float v) { return String (roundToInt (v)); });
     for (int s = 0; s < 2; ++s)
     {
@@ -184,10 +189,55 @@ HoleProcessor::HoleProcessor()
     for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
     gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet"); volE = g ("vole"); volT = g ("volt");
     for (int s = 0; s < 2; ++s) { const String e = s ? "r" : "l"; const auto k = (size_t) s; panV[k] = g ("pan" + e); dirV[k] = g ("dir" + e); sndV[k] = g ("snd" + e); out1V[k] = g ("out" + e); }
-    erSend = g ("ersend"); sDriveP = g ("sdrive"); sTimeP = g ("stime"); sToneP = g ("stone"); colorP = g ("color"); moveP = g ("move"); shimP = g ("shim"); shimStP = g ("shimst"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
+    erSend = g ("ersend"); sWhisP = g ("swhis"); sDriveP = g ("sdrive"); sTimeP = g ("stime"); sToneP = g ("stone"); colorP = g ("color"); moveP = g ("move"); shimP = g ("shim"); shimStP = g ("shimst"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
     jassert (numAll <= all.size());
     mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain"); delayP = apvts.getRawParameterValue ("delay");
+    invP = apvts.getRawParameterValue ("inv"); invTimeP = apvts.getRawParameterValue ("invtime"); invNormP = apvts.getRawParameterValue ("invnorm");
+    builder.startThread (juce::Thread::Priority::low); startTimerHz (20);
+}
+
+HoleProcessor::~HoleProcessor() { stopTimer(); builder.stopThread (3000); }
+
+// ───────── Inversa ─────────
+uint64_t HoleProcessor::fingerprint() const
+{
+    uint64_t h = 1469598103934665603ull;
+    auto mixIn = [&h] (uint32_t v) { h = (h ^ v) * 1099511628211ull; };
+    for (size_t i = 0; i < numAll; ++i) { float v = all[i]->load(); uint32_t u; std::memcpy (&u, &v, 4); mixIn (u); }
+    mixIn ((uint32_t) ecoVersion.load());
+    return h;
+}
+
+bool HoleProcessor::Builder::buildNow()
+{
+    const ScopedLock sl (lock);
+    if (p.invP->load() < 0.5f) { p.reverb.rev.drop(); built = 0; builtSec = -1; return false; }
+    const uint64_t f = p.fingerprint(); const float sec = p.invTimeP->load();
+    if (f == built && sec == builtSec) return false;
+    p.reverb.rev.offer (hole::buildReverse (p.current(), sec)); built = f; builtSec = sec; return true;
+}
+
+void HoleProcessor::Builder::run()
+{
+    while (! threadShouldExit())
+    {
+        wait (30);
+        { const ScopedLock sl (lock); p.reverb.rev.collect(); }
+        if (p.invP->load() < 0.5f) { const ScopedLock sl (lock); p.reverb.rev.drop(); built = 0; builtSec = -1; continue; }
+        const uint64_t f = p.fingerprint(); const float sec = p.invTimeP->load(); const int64_t now = Time::currentTimeMillis();
+        if (f != seen || sec != seenSec) { seen = f; seenSec = sec; since = now; }
+        // al encenderla, enseguida; despues, cuando los mandos se quedan quietos 120 ms
+        if ((f != built || sec != builtSec) && (builtSec < 0 || now - since >= 120)) buildNow();
+    }
+}
+
+// Al DAW se le dice el retraso que tocara, aunque no este sonando; si el mando se mueve, cuando se queda quieto 150 ms
+void HoleProcessor::timerCallback()
+{
+    const int want = *invP > 0.5f ? hole::Reverb::latencyFor (invTimeP->load(), jmax (8000.0, getSampleRate())) : 0;
+    if (want != wantLatency) { wantLatency = want; wantTicks = 0; return; }
+    if (want != getLatencySamples() && ++wantTicks >= 3) setLatencySamples (want);
 }
 
 hole::HallParams HoleProcessor::current() const
@@ -221,7 +271,7 @@ hole::HallParams HoleProcessor::current() const
     }
     p.earlySend = *erSend * 0.01f; p.delayMs = delayP->load();
     p.color = *colorP * 0.01f; p.move = *moveP * 0.01f; p.shimmer = *shimP * 0.01f; p.shimmerSemis = *shimStP; p.feedback = *fbP * 0.01f; p.fbLowHz = *fbLowP; p.fbHighHz = *fbHighP; p.infinite = *infP > 0.5f; p.freeze = *frzP > 0.5f;
-    p.spring = { sDriveP->load(), sTimeP->load() / 2.7f, sToneP->load() * 0.01f };
+    p.spring = { sDriveP->load(), sTimeP->load() / 2.7f, sToneP->load() * 0.01f, sWhisP->load() > 0.5f };
     if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
     p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
     p.volume[0] = Decibels::decibelsToGain (volE->load(), -59.95f); p.volume[1] = Decibels::decibelsToGain (volT->load(), -59.95f);
@@ -231,8 +281,10 @@ hole::HallParams HoleProcessor::current() const
 void HoleProcessor::prepareToPlay (double fs, int block)
 {
     reverb.prepare (fs); reverb.hall.setNow (current()); reverb.setDelayNow (delayP->load() * 0.001);
+    // Inversa: lista ya desde el principio (al exportar no hay tiempo de esperar al otro hilo)
+    builder.buildNow(); reverb.setInverse (*invP > 0.5f, Decibels::decibelsToGain (invNormP->load(), -59.95f)); reverb.startNow(); setLatencySamples (reverb.latencySamples()); wantLatency = reverb.latencySamples();
     for (size_t i = 0; i < numAll; ++i) last[i] = all[i]->load();
-    tmp.setSize (4, jmax (block, 64));
+    tmp.setSize (6, jmax (block, 64));
     wetS.reset (fs, 0.02); dryS.reset (fs, 0.02); inS.reset (fs, 0.02); inS.setCurrentAndTargetValue (Decibels::decibelsToGain (inGain->load()));
     wetS.setCurrentAndTargetValue (*mix * 0.01f * Decibels::decibelsToGain (gain->load())); dryS.setCurrentAndTargetValue (1 - *mix * 0.01f);
 }
@@ -253,6 +305,7 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     if (const int e = ecoVersion.load(); e != lastEco) { lastEco = e; changed = true; }
     if (changed) reverb.hall.set (current());
     reverb.setDelay (delayP->load() * 0.001);
+    reverb.setInverse (*invP > 0.5f, Decibels::decibelsToGain (invNormP->load(), -59.95f));
     const float m = *mix * 0.01f;
     wetS.setTargetValue (m * Decibels::decibelsToGain (gain->load())); dryS.setTargetValue (1 - m); inS.setTargetValue (Decibels::decibelsToGain (inGain->load()));
 
@@ -263,18 +316,20 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     {
         const int k = jmin (cap, n - pos);
         // Entrada: solo lo que va a la reverb; el original no cambia
-        for (int i = 0; i < k; ++i) { const float g = inS.getNextValue(); for (int c = 0; c < 2; ++c) tmp.setSample (c, i, g * b.getSample (c, pos + i)); }
-        reverb.process (tmp.getReadPointer (0), tmp.getReadPointer (1), tmp.getWritePointer (2), tmp.getWritePointer (3), k);
+        for (int i = 0; i < k; ++i) { const float g = inS.getNextValue(); for (int c = 0; c < 2; ++c) { const float x = b.getSample (c, pos + i); tmp.setSample (c, i, g * x); tmp.setSample (c + 4, i, x); } }
+        // el original va en 4 y 5: con la Inversa encendida sale retrasado igual que la reverb
+        reverb.process (tmp.getReadPointer (0), tmp.getReadPointer (1), tmp.getWritePointer (2), tmp.getWritePointer (3), k, tmp.getWritePointer (4), tmp.getWritePointer (5));
         for (int i = 0; i < k; ++i)
         {
             const float w = wetS.getNextValue(), d = dryS.getNextValue();
-            for (int c = 0; c < 2; ++c) b.setSample (c, pos + i, d * b.getSample (c, pos + i) + w * tmp.getSample (c + 2, i));
+            for (int c = 0; c < 2; ++c) b.setSample (c, pos + i, d * tmp.getSample (c + 4, i) + w * tmp.getSample (c + 2, i));
         }
     }
     for (int c = 0; c < 2; ++c) meter[c].store (jmax (meter[c].load() * 0.9f, b.getMagnitude (c, 0, n)));
 }
 
-double HoleProcessor::getTailLengthSeconds() const { if (*infP > 0.5f || *frzP > 0.5f) return std::numeric_limits<double>::infinity(); if (*fbP > 0 || *shimP > 0) return 99.0; const int a = roundToInt (algo->load()); if (a == hole::algGate || a == hole::algEarly) return 3.0; if (a == hole::algDual) return 20.0; if (a == hole::algSpring) return (double) sTimeP->load() * 1.6 + 1.0; return jmin (99.0, (double) time->load() * 1.3 + 1.0); }
+double HoleProcessor::getTailLengthSeconds() const { const double inv = *invP > 0.5f ? (double) reverb.latencySamples() / jmax (1.0, getSampleRate()) : 0.0; return inv + tailOnly(); }
+double HoleProcessor::tailOnly() const { if (*infP > 0.5f || *frzP > 0.5f) return std::numeric_limits<double>::infinity(); if (*fbP > 0 || *shimP > 0) return 99.0; const int a = roundToInt (algo->load()); if (a == hole::algGate || a == hole::algEarly) return 3.0; if (a == hole::algDual) return 20.0; if (a == hole::algSpring) return (double) sTimeP->load() * 1.6 + 1.0; return jmin (99.0, (double) time->load() * 1.3 + 1.0); }
 
 void HoleProcessor::setParam (const String& id, float v)
 {
@@ -295,7 +350,8 @@ void HoleProcessor::applyPreset (const Preset& q)
     setParam ("presence", p.presence); setParam ("high", p.rotateHigh); setParam ("basshz", p.rotateBassHz); setParam ("bassdb", p.rotateBassDb); setParam ("spread", p.spread); setParam ("size", p.size);
     setParam ("algo", (float) p.algorithm); setParam ("delay", p.delayMs);
     setParam ("color", p.color * 100); setParam ("move", p.move * 100); setParam ("shim", p.shimmer * 100); setParam ("shimst", p.shimmerSemis); setParam ("fb", p.feedback * 100); setParam ("fblow", p.fbLowHz); setParam ("fbhigh", p.fbHighHz); setParam ("infinite", p.infinite ? 1.0f : 0.0f); setParam ("freeze", p.freeze ? 1.0f : 0.0f);
-    setParam ("sdrive", p.spring.drive); setParam ("stime", p.spring.time * 2.7f); setParam ("stone", p.spring.tone * 100);
+    setParam ("sdrive", p.spring.drive); setParam ("stime", p.spring.time * 2.7f); setParam ("stone", p.spring.tone * 100); setParam ("swhis", p.spring.whistle ? 1.0f : 0.0f);
+    // la Inversa no es del preset: se queda como este, para poder pasar presets con ella encendida
     // Los presets de dentro del plugin y los del hardware: sin mutes, volumenes a 0 dB y Mezcla, Entrada y Salida de partida, salvo las que tengan el candado cerrado
     const float start[3] { 100, 0, 0 }; for (int k = 0; k < 3; ++k) if (! locked (k)) setParam (lockId (k), start[k]);
     for (auto* id : { "mutee", "mutet", "vole", "volt" }) setParam (id, 0);

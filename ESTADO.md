@@ -1,10 +1,27 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 20/12/2026. Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
+> Actualizado: 21/12/2026 (0.14.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+
+## Versión 0.14.0 (21/12/2026): Inversa, y Silbidos en el Muelle
+- **Inversa** (propia; pestaña nueva junto a Color, `Source/dsp/Reverse.h`). Lo que pidió el usuario: la reverb "de película de miedo", que crece ANTES del sonido y acaba justo en él.
+  Es el truco de estudio (dar la vuelta a la voz, ponerle reverb y volver a darle la vuelta) hecho en directo con la reverb que haya puesta, con cualquier preset.
+  - Cómo: en otro hilo se graba lo que contesta una copia de la reverb a un golpe en cada lado, se le da la vuelta y se aplica por convolución (trozos de 51,2 ms, el trabajo
+    repartido muestra a muestra para que no dé tirones). Se rehace sola al mover cualquier mando (cuando se queda quieto 120 ms) y entra con un fundido de un trozo, sin saltos.
+  - **Subida** (0,5 a 4 s, de salida 2 s): cuánto antes empieza a crecer. El primer 30 % entra suave, para que no arranque de golpe si la cola es más larga que la subida.
+  - **Reverb normal** (−inf a +6 dB, de salida −inf): la de siempre, después del sonido, para envolverlo por los dos lados.
+  - **Retraso:** todo (original, reverb normal y al revés) sale retrasado la subida más 102 ms; el plugin se lo dice al DAW, que lo compensa al mezclar. Para tocar en directo no sirve.
+    Al encenderla, apagarla o cambiar la subida, el sonido se calla 10 ms y vuelve. Al preparar (o exportar) ya está lista desde el principio.
+  - Quedan fuera los efectos de antes y de después (gate, autopan… no se pueden dar la vuelta) y Freeze. COLOR, Movimiento, Feedback, Shimmer, Infinite, mutes y ecualizadores sí cuentan.
+  - No es del preset: al cambiar de preset se queda como esté. Los presets del usuario sí la guardan.
+  - Medido: la cola al revés coincide con la normal dada la vuelta a −31 dB; suena igual de fuerte (0,998); nada antes de la subida. Gasto: unos 2-4 % más de un núcleo.
+- **Silbidos del Muelle** (interruptor, apagado de salida; el usuario pidió "que se puedan activar"): los agudos que la unidad suelta tarde. Cinco vueltas en fila, solo de 4 a 7 kHz:
+  el sonido crece, llega a lo más alto hacia 1,5 s a unos −30 dB de la cola al empezar, y se apaga. Siguen a la Duración. Van con la cola (Mute Cola). Ajustados con lo apuntado de las
+  tomas (4-7 kHz, 1-2 s, −30 dB), sin volver a medirlos contra ellas.
+- **Empuje:** se queda como está, subiendo el volumen como la unidad (decisión del usuario).
 
 ## Versión 0.12.0 (21/12/2026): Shimmer, y Blackhole en el 70 %
 - **COLOR y Movimiento recalibrados** (petición del usuario): al 70 % suenan como su Blackhole con modulación, y lo marca una rayita naranja en el mando. Por encima siguen: COLOR funde del todo
@@ -190,7 +207,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 
 ## Lo siguiente
 1. Que el usuario siga probando los efectos.
-2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`): segundo ecualizador, propiedades de Blackhole y Turbo reverb. No empezar hasta que las pida.
+2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`). Siguiente del orden: Turbo; luego SP2016. No empezar hasta que las pida.
 3. Aspecto definitivo. Ajustar los 50 presets con lo que diga el usuario de oído.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 

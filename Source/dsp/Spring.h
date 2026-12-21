@@ -24,6 +24,37 @@ struct SpringParams
     float drive = 4;        // Empuje, como el Input de la unidad (1 a 10): cada numero, unos 3,9 dB mas; satura enseguida
     float time = 1;         // Duracion: 1 = la de la unidad (unos 2,7 s en los medios)
     float tone = 0;         // Brillo: 0 = el de la unidad; de -1 (mas oscuro) a 1 (mas brillante)
+    bool whistle = false;   // Silbidos: los agudos que la unidad suelta tarde (4 a 7 kHz, hacia 1-2 s). Apagados de salida
+};
+
+// Silbidos: agudos que tardan en salir. Cinco vueltas en fila (cada una alimenta a la siguiente), asi que el sonido crece
+// y llega a lo mas alto hacia 1,5 s antes de apagarse. Solo de 4 a 7 kHz
+struct Whistles
+{
+    static constexpr int kLoops = 5, kAp = 4;
+    Line l[2][kLoops]; std::array<std::array<std::array<Stretched, kAp>, kLoops>, 2> ap {}; Biquad bin[2], bout[2]; float back[2][kLoops] {}, g[kLoops] {}, lp[2][kLoops] {};
+    Whistles() { for (auto& s : l) for (auto& q : s) q.make (12); }
+    void clear() { for (auto& s : l) for (auto& q : s) q.clear(); for (auto& s : ap) for (auto& c : s) for (auto& a : c) a.clear(); for (int s = 0; s < 2; ++s) { bin[s].z1 = bin[s].z2 = bout[s].z1 = bout[s].z2 = 0; for (int k = 0; k < kLoops; ++k) back[s][k] = lp[s][k] = 0; } }
+    static constexpr float kD[2][kLoops] { { 1531, 1877, 2269, 1693, 2053 }, { 1553, 1901, 2243, 1721, 2027 } };
+    void design (double seconds)
+    {
+        const double pi = 3.14159265358979, w = 2 * pi * 5300 / 40000, al = std::sin (w) / (2 * 1.3), c = std::cos (w), n = 1 + al;      // paso banda de 4 a 7 kHz
+        for (auto* f : { &bin[0], &bin[1], &bout[0], &bout[1] }) { f->b0 = (float) (al / n); f->b1 = 0; f->b2 = (float) (-al / n); f->a1 = (float) (-2 * c / n); f->a2 = (float) ((1 - al) / n); }
+        for (int k = 0; k < kLoops; ++k) g[k] = (float) std::pow (10.0, -3.0 * kD[0][k] / 40000 / seconds);
+    }
+    float run (int s, float x)
+    {
+        float y = bin[s].run (x);
+        for (int k = 0; k < kLoops; ++k)
+        {
+            l[s][k].push (y + back[s][k]);
+            float v = l[s][k].at ((int) kD[s][k]);
+            for (auto& q : ap[s][k]) v = q.run (v, 0.6f);
+            lp[s][k] = v;
+            back[s][k] = g[k] * lp[s][k]; y = lp[s][k];
+        }
+        return bout[s].run (y);
+    }
 };
 
 class Spring
@@ -53,12 +84,12 @@ public:
     void clear()
     {
         for (auto& l : line) l.clear();
-        pline[0].clear(); pline[1].clear();
+        pline[0].clear(); pline[1].clear(); wh.clear();
         for (auto& s : ap) for (auto& c : s) for (auto& a : c) a.clear();
         for (int s = 0; s < 2; ++s) { hp1[s].z1 = hp1[s].z2 = 0; lp1[s].z1 = lp1[s].z2 = 0; lp2[s].z1 = lp2[s].z2 = 0; env = 0; pk[s] = 0; ol[s].z = oh[s].z = 0; for (int k = 0; k < kSprings; ++k) { back[s][k] = 0; dl[s][k].z = 0; dh[s][k].z = 0; } }
     }
 
-    void set (const SpringParams& p) { if (p.time != prm.time || p.tone != prm.tone || p.drive != prm.drive) { prm = p; design(); } }
+    void set (const SpringParams& p) { if (p.whistle && ! prm.whistle) wh.clear(); if (p.time != prm.time || p.tone != prm.tone || p.drive != prm.drive || p.whistle != prm.whistle) { prm = p; design(); } }
 
     // Diseña los filtros y la perdida de cada vuelta
     void design()
@@ -84,6 +115,7 @@ public:
         }
         for (int s = 0; s < 2; ++s) { ol[s].lowpass1 (9000); oh[s].highpass1 (110); }
         drive = (float) std::pow (10.0, 3.9 * (prm.drive - 2) / 20);
+        wh.design (kWhT60 * std::max (0.1f, prm.time)); whLev = kWhLev * std::pow (std::max (0.1f, prm.time), prm.time < 1 ? -1.5f : -2.3f);      // con mas Duracion se acumula mas: se compensa
     }
 
     // Un lado: x ya pasado por la Entrada. Devuelve el primer golpe y la cola por separado (mutes)
@@ -117,6 +149,7 @@ public:
             }
             if (hl > 0) env = std::max (std::abs (t), env * 0.99998f);
             tail[s] = oh[s].run (ol[s].run (t * (tailLev / kSprings)));      // la cola sale algo mas oscura y con menos graves que el golpe (medido)
+            if (prm.whistle) tail[s] += whLev * wh.run (s, d);
         }
     }
 
@@ -144,6 +177,11 @@ private:
         float run (float x) { const float y = b0 * x + z; z = b1 * x - a1 * y; return y; }
         void lowpass1 (double hz) { const double k = std::tan (3.14159265358979 * hz / 40000); b0 = b1 = (float) (k / (1 + k)); a1 = (float) ((k - 1) / (1 + k)); }
         void highpass1 (double hz) { const double k = std::tan (3.14159265358979 * hz / 40000); b0 = (float) (1 / (1 + k)); b1 = -b0; a1 = (float) ((k - 1) / (1 + k)); } };
+#ifndef SPR_WHLEV
+#define SPR_WHLEV 0.001f
+#endif
+    static constexpr float kWhLev = SPR_WHLEV, kWhT60 = 3.5f;      // Silbidos: nivel (a unos -30 dB de la cola al empezar, en lo mas alto) y duracion de cada vuelta
+    Whistles wh; float whLev = kWhLev;
     SpringParams prm;
     Line line[2 * kSprings], pline[2];
     std::array<std::array<std::array<Stretched, kStages>, kSprings>, 2> ap {};

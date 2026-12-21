@@ -297,8 +297,46 @@ int main()
           for (int i = 0; i < 48000 * 6; ++i) { z = z * 1664525u + 1013904223u; a[(size_t) i] = 0.3f * (float) ((int) z) / 2147483648.0f; }
           for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
           const double e = energy (x, 48000, 14, 15); check (peak (x) < 3 && e > 0.1 * energy (x, 48000, 6, 7), "Muelle: Infinite se sostiene sin dispararse", peak (x)); }
+        // Silbidos del Muelle: apagados de salida; encendidos, lo mas fuerte hacia 1-2 s, a unos -30 dB de la cola al empezar
+        { auto go = [] (bool w) { HallParams q; q.algorithm = algSpring; q.spring.whistle = w; Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = 48000 * 4; V a ((size_t) n), x ((size_t) n), y ((size_t) n); a[0] = 0.01f;
+              for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
+              return x; };
+          const V off = go (false), on = go (true); V d (off.size()); for (size_t i = 0; i < d.size(); ++i) d[i] = on[i] - off[i];
+          const double ref = energy (off, 48000, 0.05, 0.3) / 0.25; double best = 0, at = 0; for (double t = 0; t < 3.75; t += 0.25) { const double e = energy (d, 48000, t, t + 0.25) / 0.25; if (e > best) { best = e; at = t; } }
+          check (at >= 1.0 && at <= 2.0, "Silbidos: llegan tarde (segundo de lo mas fuerte)", at); check (std::abs (10 * std::log10 (best / ref) + 30) < 2, "Silbidos: a unos -30 dB", 10 * std::log10 (best / ref));
+          check (energy (d, 48000, 0, 0.1) < 1e-4 * energy (d, 48000, 1, 2), "Silbidos: nada al principio", energy (d, 48000, 0, 0.1)); }
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
+    }
+    {   // Inversa: la reverb dada la vuelta, que acaba justo donde suena el original (retrasado lo que dure la subida)
+        const double fs = 48000; auto p = factoryHalls()[1].p; p.eq[0].on = p.eq[1].on = false;
+        auto go = [&] (Reverb& r, V& a, V& l, V& rr, V* dl, V* dr, int block = 512) { const int n = (int) a.size(); V z ((size_t) n); l.assign ((size_t) n, 0); rr = l;
+            for (int i = 0; i < n; i += block) r.process (&a[(size_t) i], &z[(size_t) i], &l[(size_t) i], &rr[(size_t) i], std::min (block, n - i), dl ? &(*dl)[(size_t) i] : nullptr, dr ? &(*dr)[(size_t) i] : nullptr); };
+        const int n = (int) (fs * 5); V a ((size_t) n), fl, fr; a[0] = 1;
+        Reverb f; f.prepare (fs); f.hall.setNow (p); f.setDelayNow (0.0025); go (f, a, fl, fr, nullptr, nullptr);
+        Reverb r; r.prepare (fs); r.hall.setNow (p); r.setDelayNow (0.0025); r.rev.offer (buildReverse (p, 2)); r.setInverse (true, 0);
+        { V w (4096), o1, o2, d1 (4096), d2 (4096); go (r, w, o1, o2, &d1, &d2); }
+        const int L = r.latencySamples(); check (L == Reverb::latencyFor (2, fs), "Inversa: retraso que se dice al DAW", L);
+        V gl, gr, dl ((size_t) n), dr ((size_t) n); dl[0] = 1; go (r, a, gl, gr, &dl, &dr);
+        check (dl[(size_t) L] == 1.0f && std::abs (dl[0]) < 1e-9f, "Inversa: el original sale retrasado justo eso", L);
+        const int end = (int) std::lround (0.0025 * fs) + L; double e = 0, s = 0;
+        for (int i = end - (int) (0.69 * 2 * fs); i < end - 150; ++i) { const float ref = fl[(size_t) (end + (int) std::lround (0.0025 * fs) - i)]; e += (gl[(size_t) i] - ref) * (gl[(size_t) i] - ref); s += ref * ref; }
+        check (10 * std::log10 (e / s) < -25, "Inversa: es la reverb dada la vuelta", 10 * std::log10 (e / s));
+        check (energy (gl, fs, 0, (end - 2.02 * fs) / fs) < 1e-9 * energy (gl, fs, 0, 5), "Inversa: nada antes de la subida", energy (gl, fs, 0, (end - 2.02 * fs) / fs));
+        check (energy (gl, fs, (end + 200) / fs, 5) < 1e-9 * energy (gl, fs, 0, 5), "Inversa: nada despues del original (con Normal a 0)", energy (gl, fs, (end + 200) / fs, 5));
+        check (std::abs (energy (gl, fs, 0, 5) / energy (fl, fs, 0, 5) - 1) < 0.05, "Inversa: suena igual de fuerte que la normal", energy (gl, fs, 0, 5) / energy (fl, fs, 0, 5));
+        // otro preset con la misma subida: entra con un fundido, sin saltos
+        { auto q = p; q.time = 4; r.rev.offer (buildReverse (q, 2)); V w ((size_t) n), o1, o2; for (int i = 0; i < n; ++i) w[(size_t) i] = 0.2f * (float) std::sin (6.2831853 * 220 * i / fs); go (r, w, o1, o2, nullptr, nullptr);
+          double jump = 0; for (int i = L + 1000; i < n; ++i) jump = std::max (jump, (double) std::abs (o1[(size_t) i] - o1[(size_t) i - 1])); check (jump < 0.05 && r.latencySamples() == L, "Inversa: cambiar de preset no da saltos", jump); }
+        // apagada: sin retraso y el original intacto
+        { r.setInverse (false, 0); V w (4096), o1, o2, d1 (4096), d2 (4096); go (r, w, o1, o2, &d1, &d2); check (r.latencySamples() == 0 && ! r.rev.active(), "Inversa: al apagarla, sin retraso");
+          V b ((size_t) 512), c ((size_t) 512), o3, o4; b[100] = 0.5f; c[100] = 0.5f; V cr ((size_t) 512); go (r, b, o3, o4, &c, &cr); check (c[100] == 0.5f, "Inversa apagada: el original pasa intacto"); r.rev.collect(); }
+        // con cualquier tamano de bloque
+        { Reverb r2; r2.prepare (fs); r2.hall.setNow (p); r2.setDelayNow (0.0025); r2.rev.offer (buildReverse (p, 2)); r2.setInverse (true, 0); V w (4096), o1, o2; go (r2, w, o1, o2, nullptr, nullptr, 37);
+          V g2, g3; go (r2, a, g2, g3, nullptr, nullptr, 37); double m = 0; for (size_t i = 0; i < g2.size(); ++i) m = std::max (m, (double) std::abs (g2[i] - gl[i])); check (m < 1e-6, "Inversa: igual con cualquier tamano de bloque", m); }
+        // Muelle, Gate, Doble y Early tambien
+        for (int alg : { (int) algSpring, (int) algGate, (int) algEarly }) { HallParams q = alg == algGate ? p : HallParams(); q.algorithm = alg; if (alg == algEarly) { q.tap[pre1][0] = q.tap[pre1][1] = { 400, 1 }; for (int k = 0; k < 8; ++k) for (int i = 0; i < 2; ++i) q.early[k][i] = { 1 + k * 500, 0.5f }; }
+            auto s2 = buildReverse (q, 1); double en = 0; for (auto& c : s2->h) en += std::norm (c); check (std::isfinite (en) && en > 0, "Inversa: se puede dar la vuelta a cada tipo", alg); }
     }
     std::printf (bad ? "\n%d FALLOS\n" : "\nTodo bien\n", bad); return bad ? 1 : 0;
 }

@@ -4,10 +4,11 @@
 #include "dsp/Reverb.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 
-class HoleProcessor : public juce::AudioProcessor
+class HoleProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     HoleProcessor();
+    ~HoleProcessor() override;
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
@@ -21,6 +22,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
+    double tailOnly() const;
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
@@ -81,6 +83,18 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    // Inversa: la reverb dada la vuelta se calcula en este hilo cada vez que cambia algo (y se queda quieto 120 ms)
+    struct Builder : juce::Thread
+    {
+        explicit Builder (HoleProcessor& q) : juce::Thread ("The Hole: Inversa"), p (q) {}
+        void run() override;
+        bool buildNow();                                 // calcula ya, si hace falta (al preparar)
+        HoleProcessor& p; uint64_t seen = 0, built = 0; float seenSec = 0, builtSec = -1; int64_t since = 0;
+        juce::CriticalSection lock;
+    };
+    uint64_t fingerprint() const;                        // cambia si cambia cualquier ajuste de la reverb
+    void timerCallback() override;                       // avisa al DAW del retraso
+    int wantLatency = 0, wantTicks = 0;
     void setParam (const juce::String& id, float v);
     std::vector<float> snapshot() const; std::vector<float> clean;
     juce::StringArray presetIds;                         // los parametros que guarda un preset
@@ -88,15 +102,16 @@ private:
     float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
     hole::Reverb reverb;
-    std::array<std::atomic<float>*, 464> all {};
-    std::array<float, 448> last {};
+    Builder builder { *this };
+    std::array<std::atomic<float>*, 480> all {};
+    std::array<float, 480> last {};
     std::atomic<float> ecos[3][hole::kEarly][2][2];
     int lastEco = -1;
     std::array<std::array<std::atomic<float>*, hole::numSlotFields>, 2> slotV {};
     std::array<std::atomic<float>*, 2> slotType {}, panV {}, dirV {}, sndV {}, out1V {}, outV {}, fxType {}, eqOnV {}, eqLink {};
     std::array<std::array<std::atomic<float>*, hole::numFxFields>, 2> fxV {};
     std::array<std::array<std::atomic<float>*, 14>, 2> eqV {};          // despues y antes: siete mandos de L (o de los dos) y siete de R
-    std::atomic<float>* erSend, *sDriveP, *sTimeP, *sToneP, *colorP, *moveP, *shimP, *shimStP, *fbP, *fbLowP, *fbHighP, *infP, *frzP;
+    std::atomic<float>* invP, *invTimeP, *invNormP, *sWhisP, *erSend, *sDriveP, *sTimeP, *sToneP, *colorP, *moveP, *shimP, *shimStP, *fbP, *fbLowP, *fbHighP, *infP, *frzP;
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
     std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT, *volE, *volT;
