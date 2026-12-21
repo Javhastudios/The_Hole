@@ -68,6 +68,11 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     add ("stime", u8 ("Duración del muelle"), logR (0.5f, 10, 0.01f), 2.7f, [] (float v) { return comma (v, 2) + " s"; });
     add ("stone", "Brillo del muelle", lin (-100, 100, 1), 0, [] (float v) { const int n = roundToInt (v); return (n > 0 ? "+" : "") + String (n) + " %"; });
     l.add (std::make_unique<AudioParameterBool> (ParameterID ("swhis", 1), "Silbidos del muelle", false));
+    // Turbo (propio, truco del usuario): delay limpio con mucho feedback delante de la reverb
+    l.add (std::make_unique<AudioParameterBool> (ParameterID ("turbo", 1), "Turbo", false));
+    add ("turbot", "Turbo Tiempo", NormalisableRange<float> (1, hole::Turbo::kMaxMs, 0.1f, 0.35f), 50, [] (float v) { return v < 100 ? comma (v, 1) + " ms" : String (roundToInt (v)) + " ms"; });
+    add ("turbofb", "Turbo Feedback", lin (0, 99.5f, 0.1f), 90, pct);
+    add ("turboamt", "Turbo Cantidad", lin (0, 100, 0.1f), 100, pct);
     // Inversa (propia): la reverb dada la vuelta, que crece antes del sonido. Retrasa todo lo que dure la subida
     l.add (std::make_unique<AudioParameterBool> (ParameterID ("inv", 1), "Inversa", false));
     add ("invtime", "Inversa Subida", NormalisableRange<float> (hole::kRevMin, hole::kRevMax, 0.01f, 0.6f), 2, [] (float v) { return comma (v, 2) + " s"; });
@@ -189,7 +194,7 @@ HoleProcessor::HoleProcessor()
     for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
     gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet"); volE = g ("vole"); volT = g ("volt");
     for (int s = 0; s < 2; ++s) { const String e = s ? "r" : "l"; const auto k = (size_t) s; panV[k] = g ("pan" + e); dirV[k] = g ("dir" + e); sndV[k] = g ("snd" + e); out1V[k] = g ("out" + e); }
-    erSend = g ("ersend"); sWhisP = g ("swhis"); sDriveP = g ("sdrive"); sTimeP = g ("stime"); sToneP = g ("stone"); colorP = g ("color"); moveP = g ("move"); shimP = g ("shim"); shimStP = g ("shimst"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
+    erSend = g ("ersend"); sWhisP = g ("swhis"); turboP = g ("turbo"); turboTP = g ("turbot"); turboFbP = g ("turbofb"); turboAmtP = g ("turboamt"); sDriveP = g ("sdrive"); sTimeP = g ("stime"); sToneP = g ("stone"); colorP = g ("color"); moveP = g ("move"); shimP = g ("shim"); shimStP = g ("shimst"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
     jassert (numAll <= all.size());
     mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain"); delayP = apvts.getRawParameterValue ("delay");
@@ -271,6 +276,7 @@ hole::HallParams HoleProcessor::current() const
     }
     p.earlySend = *erSend * 0.01f; p.delayMs = delayP->load();
     p.color = *colorP * 0.01f; p.move = *moveP * 0.01f; p.shimmer = *shimP * 0.01f; p.shimmerSemis = *shimStP; p.feedback = *fbP * 0.01f; p.fbLowHz = *fbLowP; p.fbHighHz = *fbHighP; p.infinite = *infP > 0.5f; p.freeze = *frzP > 0.5f;
+    p.turbo = *turboP > 0.5f; p.turboMs = *turboTP; p.turboFb = *turboFbP * 0.01f; p.turboAmt = *turboAmtP * 0.01f;
     p.spring = { sDriveP->load(), sTimeP->load() / 2.7f, sToneP->load() * 0.01f, sWhisP->load() > 0.5f };
     if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
     p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
@@ -328,7 +334,7 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     for (int c = 0; c < 2; ++c) meter[c].store (jmax (meter[c].load() * 0.9f, b.getMagnitude (c, 0, n)));
 }
 
-double HoleProcessor::getTailLengthSeconds() const { const double inv = *invP > 0.5f ? (double) reverb.latencySamples() / jmax (1.0, getSampleRate()) : 0.0; return inv + tailOnly(); }
+double HoleProcessor::getTailLengthSeconds() const { const double inv = *invP > 0.5f ? (double) reverb.latencySamples() / jmax (1.0, getSampleRate()) : 0.0, tur = *turboP > 0.5f ? jmin (60.0, hole::Turbo::seconds (*turboTP, *turboFbP * 0.01f)) : 0.0; return inv + tur + tailOnly(); }
 double HoleProcessor::tailOnly() const { if (*infP > 0.5f || *frzP > 0.5f) return std::numeric_limits<double>::infinity(); if (*fbP > 0 || *shimP > 0) return 99.0; const int a = roundToInt (algo->load()); if (a == hole::algGate || a == hole::algEarly) return 3.0; if (a == hole::algDual) return 20.0; if (a == hole::algSpring) return (double) sTimeP->load() * 1.6 + 1.0; return jmin (99.0, (double) time->load() * 1.3 + 1.0); }
 
 void HoleProcessor::setParam (const String& id, float v)
@@ -351,6 +357,7 @@ void HoleProcessor::applyPreset (const Preset& q)
     setParam ("algo", (float) p.algorithm); setParam ("delay", p.delayMs);
     setParam ("color", p.color * 100); setParam ("move", p.move * 100); setParam ("shim", p.shimmer * 100); setParam ("shimst", p.shimmerSemis); setParam ("fb", p.feedback * 100); setParam ("fblow", p.fbLowHz); setParam ("fbhigh", p.fbHighHz); setParam ("infinite", p.infinite ? 1.0f : 0.0f); setParam ("freeze", p.freeze ? 1.0f : 0.0f);
     setParam ("sdrive", p.spring.drive); setParam ("stime", p.spring.time * 2.7f); setParam ("stone", p.spring.tone * 100); setParam ("swhis", p.spring.whistle ? 1.0f : 0.0f);
+    setParam ("turbo", p.turbo ? 1.0f : 0.0f); setParam ("turbot", p.turboMs); setParam ("turbofb", p.turboFb * 100); setParam ("turboamt", p.turboAmt * 100);
     // la Inversa no es del preset: se queda como este, para poder pasar presets con ella encendida
     // Los presets de dentro del plugin y los del hardware: sin mutes, volumenes a 0 dB y Mezcla, Entrada y Salida de partida, salvo las que tengan el candado cerrado
     const float start[3] { 100, 0, 0 }; for (int k = 0; k < 3; ++k) if (! locked (k)) setParam (lockId (k), start[k]);

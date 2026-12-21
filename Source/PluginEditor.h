@@ -138,7 +138,8 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
-    Pill colorTab { "Color" }, infBtn { "Infinite" }, frzBtn { "Freeze" }, invTab { "Inversa" }, invBtn { "Inversa" }, whisBtn { "Silbidos" };
+    Pill colorTab { "Color" }, infBtn { "Infinite" }, frzBtn { "Freeze" }, invTab { "Inversa" }, invBtn { "Inversa" }, whisBtn { "Silbidos" }, turboTab { "Turbo" }, turboBtn { "Turbo" };
+    juce::OwnedArray<Knob> turboKnobs;  // Tiempo, Feedback y Cantidad
     juce::OwnedArray<Knob> invKnobs;    // Subida y Reverb normal
     Pill prevBtn { "<" }, nextBtn { ">" }, saveBtn { "Guardar" }, moreBtn { juce::String::fromUTF8 ("Más…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, springBtn { "Muelle" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") }, eqPage { "EQ" }, fxPage { "Efecto" }, eqLink { "L = R" }, eqSide { "L" };
     void showStrip();                  // banda de abajo: antes o despues, ecualizador o efecto
@@ -158,8 +159,9 @@ private:
     LockButton locks[3];       // Mezcla, Entrada, Salida
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
-    bool linking = false, showPre = false, showFx = false, eqRight = false, showColor = false, showInv = false;
+    bool linking = false, showPre = false, showFx = false, eqRight = false, showColor = false, showInv = false, showTurbo = false;
     int shownAlgo = -1, shownLatency = -1;
+    juce::String shownTurbo; juce::String turboText() const;
     juce::String shown;
     int noteTicks = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HoleEditor)

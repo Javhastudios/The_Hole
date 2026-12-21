@@ -308,6 +308,18 @@ int main()
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
     }
+    {   // Turbo: apagado no toca nada; encendido, la cola dura lo que duren las repeticiones
+        auto go = [] (HallParams q, double sec, V& x, float amp = 1, bool noise = false) { Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = (int) (48000 * sec); V a ((size_t) n), y ((size_t) n); x.assign ((size_t) n, 0); unsigned z = 3;
+            if (noise) for (auto& v : a) { z = z * 1664525u + 1013904223u; v = amp * (float) ((int) z) / 2147483648.0f; } else a[0] = amp;
+            for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i)); };
+        auto peak = [] (const V& v) { float m = 0; for (float x : v) m = std::max (m, std::abs (x)); return (double) m; };
+        auto p = factoryHalls()[1].p; p.time = 0.5f; V a0, a1; go (p, 2, a0); auto q = p; q.turboMs = 333; q.turboFb = 0.5f; go (q, 2, a1); check (a0 == a1, "Turbo apagado: nada");
+        q = p; q.turbo = true; q.turboMs = 100; q.turboFb = 0.8f; V t; go (q, 5, t);
+        const double slope = 10 * std::log10 (energy (t, 48000, 1, 2) / energy (t, 48000, 2, 3)), t60 = 60 / slope, want = Turbo::seconds (100, 0.8f);
+        check (std::abs (t60 / want - 1) < 0.15, "Turbo: dura lo que duran las repeticiones (s)", t60);
+        check (energy (t, 48000, 3, 4) > 1e3 * energy (a0, 48000, 1.5, 2), "Turbo: la cola sigue mucho despues que sin el", energy (t, 48000, 3, 4));
+        q.turboFb = 0.995f; q.turboMs = 30; V u; go (q, 20, u, 0.3f, true); check (peak (u) < 40 && std::isfinite (peak (u)), "Turbo al maximo, con ruido 20 s: no se dispara", peak (u));
+    }
     {   // Inversa: la reverb dada la vuelta, que acaba justo donde suena el original (retrasado lo que dure la subida)
         const double fs = 48000; auto p = factoryHalls()[1].p; p.eq[0].on = p.eq[1].on = false;
         auto go = [&] (Reverb& r, V& a, V& l, V& rr, V* dl, V* dr, int block = 512) { const int n = (int) a.size(); V z ((size_t) n); l.assign ((size_t) n, 0); rr = l;

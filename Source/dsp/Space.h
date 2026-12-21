@@ -145,4 +145,32 @@ struct Feedback
     }
     static constexpr float kMax = 0.97f;      // al 100 %, cada vuelta devuelve casi todo
 };
+
+// Turbo (truco del usuario): un delay limpio con mucho feedback delante de la reverb. Cada repeticion pasa una sola vez por la reverb,
+// asi que el color no cambia y la cola dura lo que duren las repeticiones. Sin modulacion ni ruido.
+// Sale el original mas las repeticiones (la primera a Cantidad, cada una siguiente multiplicada por Feedback)
+struct Turbo
+{
+    static constexpr float kMaxMs = 2000;
+    Line l[2]; float d = 2000, g = 0;      // d: retraso actual (se desliza al mover el Tiempo); g: fundido al encender y apagar
+    Turbo() { for (auto& q : l) q.make (17); }
+    void clear() { for (auto& q : l) q.clear(); }
+    void setNow (bool on, float ms) { d = ms * 40; g = on ? 1.0f : 0.0f; clear(); }
+    // x: los dos lados, se cambian en su sitio
+    void run (float* x, bool on, float ms, float feedback, float amount)
+    {
+        if (! on && g <= 0) return;
+        if (on && g <= 0) clear();                        // al encender desde apagado, sin restos de la vez anterior
+        g = on ? std::min (1.0f, g + 1.0f / 400) : std::max (0.0f, g - 1.0f / 400);      // 10 ms
+        d += 0.0005f * (std::clamp (ms, 0.1f, kMaxMs) * 40 - d);                         // al mover el Tiempo, se desliza en unos 50 ms (como una cinta)
+        for (int s = 0; s < 2; ++s)
+        {
+            const float y = readFrac (l[s], std::max (1.0f, d) - 1);
+            l[s].push (x[s] + feedback * y);
+            x[s] += g * amount * y;
+        }
+    }
+    // Lo que tardan las repeticiones en bajar 60 dB, en segundos
+    static double seconds (float ms, float feedback) { return feedback <= 0.0001f ? ms * 0.001 : feedback >= 0.9999f ? 1e9 : ms * 0.001 * 3.0 / -std::log10 ((double) feedback); }
+};
 }

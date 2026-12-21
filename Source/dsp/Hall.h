@@ -57,6 +57,7 @@ struct HallParams
     bool infinite = false, freeze = false;               // la cola no se apaga (Hall, Room y Plate); Freeze cierra ademas la entrada
     float shimmer = 0, shimmerSemis = 12;                // Shimmer: otra vuelta, aparte del Feedback, que sube (o baja) de tono cada vez
     SpringParams spring;                                 // Muelle: Empuje, Duracion y Brillo
+    bool turbo = false; float turboMs = 50, turboFb = 0.9f, turboAmt = 1;     // Turbo: delay con feedback delante de la reverb (propio)
 };
 
 struct Eq
@@ -95,10 +96,10 @@ public:
         for (int s = 0; s < 2; ++s) { pres[s] = 0; pre[s].clear(); post[s].clear(); }
         clearSpace();
     }
-    void clearSpace() { spring.clear(); glue.clear(); loop.clear(); for (auto& l : loopAp) for (auto& a : l) a.clear(); tankEnv = 0; }
+    void clearSpace() { turbo.clear(); spring.clear(); glue.clear(); loop.clear(); for (auto& l : loopAp) for (auto& a : l) a.clear(); tankEnv = 0; }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; spring.set (p.spring); geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; }
+    void setNow (const HallParams& p) { target = p; now = p; spring.set (p.spring); geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; turbo.setNow (p.turbo, p.turboMs); }
     static bool hasHold (const HallParams& p) { return (p.infinite || p.freeze) && (p.algorithm <= algPlate || p.algorithm == algSpring); }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
     void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) { slot[i].set (p.dual.slot[i]); fx[i].set (p.fx[i]); } }
@@ -106,7 +107,8 @@ public:
     void process (float inL, float inR, float& outL, float& outR)
     {
         if ((count++ & 31) == 0) { control(); for (auto& q : fx) q.control(); }
-        const float in[2] { (1 - pan[0]) * inL + pan[1] * inR, pan[0] * inL + (1 - pan[1]) * inR };
+        float in[2] { (1 - pan[0]) * inL + pan[1] * inR, pan[0] * inL + (1 - pan[1]) * inR };
+        turbo.run (in, target.turbo, target.turboMs, target.turboFb, target.turboAmt);
         float direct[2], early2[2], feed[2], dry[2] { in[0], in[1] }, heard[2];       // heard: lo que oyen los disparos "Entrada", tras el efecto y el ecualizador de antes (medido con el 63)
         fx[0].process (dry, in);
 
@@ -458,7 +460,7 @@ private:
 #define KSPRINGSH 1.4f
 #endif
     static constexpr float kSpringOut = KSPRINGOUT, kSpringFb = KSPRINGFB, kSpringSh = KSPRINGSH;      // el Muelle pierde mucho en agudos: el Shimmer necesita mas      // volumen del Muelle con el Empuje en 4 y su reparto del Feedback
-    Spring spring; float sx[2] {};
+    Spring spring; Turbo turbo; float sx[2] {};
     Line pline[2], line[6], ap[2][2][2][3], in2[2][2], gline[3];
     Geometry g0 {}, g1 {};
     HallParams target, now;

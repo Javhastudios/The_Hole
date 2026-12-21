@@ -143,6 +143,15 @@ int main (int argc, char** argv)
         if (wb) wb->triggerClick(); wait (250); check (p.current().spring.whistle, "Muelle: Silbidos se encienden"); shot (*ed, out.getChildFile ("22-silbidos.png"));
         set ("sdrive", 4);
     }
+    {   // Turbo: delay con feedback delante de la reverb
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
+        check (p.getParameters().size() <= 480, "caben todos los mandos: " + String (p.getParameters().size()));
+        p.applyPreset (p.factory[1]); click ("tabturbo"); auto* kt = find (*ed, "turbot"); check (kt && kt->isShowing() && ! find (*ed, "eqbh")->isShowing() && ! find (*ed, "invtime")->isShowing(), "la pestana Turbo se abre");
+        check (! p.current().turbo, "Turbo: apagado en los presets del hardware");
+        click ("turbobtn"); set ("turbot", 80); set ("turbofb", 85); wait (200); const auto c = p.current(); check (c.turbo && std::abs (c.turboMs - 80) < 0.1f && std::abs (c.turboFb - 0.85f) < 0.001f, "Turbo: los mandos llegan al motor");
+        p.prepareToPlay (48000, 512); double late = 0; const float g = render (p, 4, &late); check (g > 0.01f && g < 30, "Turbo: suena " + String (g, 3)); shot (*ed, out.getChildFile ("24-turbo.png"));
+        p.applyPreset (p.factory[1]); check (! p.current().turbo, "Turbo: un preset del hardware lo apaga"); click ("tabpost");
+    }
     {   // Inversa: la reverb dada la vuelta, con el retraso avisado al DAW
         auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
         p.applyPreset (p.factory[1]); click ("tabinv"); auto* kt = find (*ed, "invtime"); check (kt && kt->isShowing() && ! find (*ed, "eqbh")->isShowing() && ! find (*ed, "color")->isShowing(), "la pestana Inversa se abre");

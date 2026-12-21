@@ -1,10 +1,21 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 21/12/2026 (0.14.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
+> Actualizado: 21/12/2026 (0.15.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+
+## Versión 0.15.0 (21/12/2026): Turbo
+- **Turbo** (propio; truco del usuario, que lo hace con un delay y una reverb aparte). Pestaña nueva bajo Inversa. Un delay limpio con mucho feedback **delante de la reverb**, en todos los tipos:
+  cada repetición pasa una sola vez por la reverb, así que la cola dura lo que duren las repeticiones y no cambia de color (al contrario que el Feedback de la pestaña Color, que se espesa en cada vuelta).
+  - **Tiempo** (1 ms a 2 s, de salida 50 ms), **Feedback** (0 a 99,5 %, de salida 90 %) y **Cantidad** (volumen de las repeticiones que entran, de salida 100 %). Los dos primeros a mano y con mucho margen, como pidió el usuario.
+  - Entra el original más las repeticiones: la primera a Cantidad y cada una siguiente multiplicada por Feedback. Sin modulación, sin ruido y sin filtros.
+  - Al mover el Tiempo, se desliza en unos 50 ms (como una cinta), sin chasquidos. Encender y apagar, con un fundido de 10 ms.
+  - Debajo del botón se ve cuánto duran las repeticiones (hasta bajar 60 dB). Con tiempos muy cortos (menos de unos 30 ms) puede sonar a zumbido metálico: es lo normal de un delay así.
+  - Va con el preset: los del hardware y los propios lo apagan. Lo coge también la Inversa.
+  - Medido: con 100 ms al 80 %, la cola dura 3,1 s (calculado 3,1). Al 99,5 % con ruido durante 20 s no se dispara.
+- No confundir con la familia de presets "Turbo" (Doble con un Delay que alimenta a una plancha), que sigue igual.
 
 ## Versión 0.14.0 (21/12/2026): Inversa, y Silbidos en el Muelle
 - **Inversa** (propia; pestaña nueva junto a Color, `Source/dsp/Reverse.h`). Lo que pidió el usuario: la reverb "de película de miedo", que crece ANTES del sonido y acaba justo en él.
@@ -207,7 +218,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 
 ## Lo siguiente
 1. Que el usuario siga probando los efectos.
-2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`). Siguiente del orden: Turbo; luego SP2016. No empezar hasta que las pida.
+2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`). Siguiente del orden: SP2016. Apuntado también: proceso M/S al final. No empezar hasta que las pida.
 3. Aspecto definitivo. Ajustar los 50 presets con lo que diga el usuario de oído.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 
