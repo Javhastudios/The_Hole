@@ -49,6 +49,11 @@ inline void delay (SlotParams& s, double l, double r, double lg, double rg, doub
     s.v[sT1L] = (float) w (l); s.v[sT1R] = (float) w (r); s.v[sL1L] = (float) lg; s.v[sL1R] = (float) rg; s.v[sL2L] = s.v[sL2R] = 0; s.v[sFbT] = (float) std::min (65516, (int) std::lround (loop * 40)); s.v[sFbL] = (float) fb;
 }
 inline void loopTone (SlotParams& s, double bh, double bd, double th, double td) { s.v[sRbF] = (float) bh; s.v[sRbG] = (float) bd; s.v[sRtF] = (float) th; s.v[sRtG] = (float) td; }
+// Muelle: Empuje (1 a 10), duracion en segundos, brillo (-1 a 1). El volumen se iguala para senales flojas (cada numero de Empuje sube unos 3,9 dB)
+inline HallParams spring (double drive, double seconds, double tone)
+{
+    HallParams p; p.algorithm = algSpring; p.spring = { (float) drive, (float) (seconds / 2.7), (float) tone }; p.presence = 1; level (p, std::pow (10.0, -3.9 * (drive - 4) / 20)); return p;
+}
 inline void plate (SlotParams& s, double time, double size, double spread, double high, double predelay) { s.v[sTime] = (float) time; s.v[sSize] = (float) size; s.v[sSpread] = (float) spread; s.v[sHigh] = (float) high; s.v[sPre1T] = (float) w (predelay); s.v[sPre1L] = 1; s.v[sPre2L] = 0; }
 }
 
@@ -133,6 +138,15 @@ inline const std::vector<HolePreset>& holePresets()
         // Volumen de cada uno, para que al cambiar de preset suenen parecido de fuertes (medido con bateria y acordes)
         static constexpr float levels[] { 0.739f, 1, 0.872f, 0.724f, 0.614f, 1, 0.776f, 0.894f, 0.827f, 0.667f, 0.577f, 0.782f, 0.531f, 0.584f, 0.623f, 0.661f, 0.961f, 0.863f, 1, 0.956f, 0.821f, 0.812f, 1, 0.99f, 0.297f, 0.475f, 0.74f, 0.495f, 0.631f, 0.552f, 0.522f, 0.786f, 0.774f, 0.821f, 0.637f, 0.979f, 0.748f, 0.791f, 0.957f, 0.972f, 0.885f, 0.454f, 0.558f, 1, 1, 0.356f, 0.918f, 0.758f, 0.953f, 0.883f };
         for (size_t i = 0; i < v.size() && i < std::size (levels); ++i) level (v[i].p, levels[i]);
+
+        // ───── Muelles (tipo propio, medido con una unidad de tres muelles por lado) ─────
+        f = "Muelles";
+        p = spring (4, 2.7, 0); add (f, "Muelle tal cual", p);
+        p = spring (2.5, 2.4, 0.15); post (p, eq (200, -2, 1000, 0, 1, 7000, 1)); add (f, "Muelle limpio", p);
+        p = spring (7, 2.7, 0); add (f, "Muelle apretado", p);
+        p = spring (5, 3.5, -0.5); add (f, "Muelle oscuro", p);
+        p = spring (4, 6.0, 0.1); add (f, "Muelle largo", p);
+        p = spring (6, 2.7, -0.2); pre (p, eq (300, -6, 1000, 0, 1, 5000, -3)); p.feedback = 0.55f; p.fbLowHz = 220; p.fbHighHz = 3500; add (f, "Muelle dub", p);
         return v;
     }();
     return all;

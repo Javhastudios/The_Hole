@@ -278,6 +278,25 @@ int main()
           check (band (880) > 0.03 * band (440), "Shimmer: sube una octava", 10 * std::log10 (band (880) / band (440))); }
         { auto q = h; q.shimmer = 1; V l, d; run (q, 20, l, d); check (peak (l) < 2.5, "Shimmer al maximo: no se dispara", peak (l)); }
         { auto q = h; q.shimmerSemis = -12; V l, d; run (q, 4, l, d); check (l == l0, "Shimmer a 0: nada"); }
+        // Muelle: primer golpe a 23,7 ms (mas el retraso de siempre), cola de unos 2,7 s a 1 kHz, satura y se sujeta, e Infinite
+        { HallParams q; q.algorithm = algSpring; Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = 48000 * 5; V a ((size_t) n), x ((size_t) n), y ((size_t) n); a[0] = 0.01f;
+          for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
+          size_t pk = 0; for (size_t i = 0; i < 48000 / 20; ++i) if (std::abs (x[i]) > std::abs (x[pk])) pk = i;
+          check (std::abs (pk / 48.0 - (23.7 + 2.807)) < 0.3, "Muelle: primer golpe en su sitio", pk / 48.0);
+          check (energy (x, 48000, 0, 0.02) < 1e-6 * energy (x, 48000, 0, 0.03), "Muelle: nada antes del golpe", energy (x, 48000, 0, 0.02));
+          const double e1 = energy (x, 48000, 0.5, 1.0), e2 = energy (x, 48000, 1.5, 2.0), t60 = 60 / (10 * std::log10 (e1 / e2));
+          check (t60 > 2.0 && t60 < 3.4, "Muelle: cola de unos 2,7 s", t60);
+          check (y != x && energy (y, 48000, 0.1, 1) > 0.3 * energy (x, 48000, 0.1, 1), "Muelle: los dos lados distintos", energy (y, 48000, 0.1, 1) / energy (x, 48000, 0.1, 1)); }
+        { auto rms = [] (float drive, float amp) { HallParams q; q.algorithm = algSpring; q.spring.drive = drive; Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = 48000 * 3; V a ((size_t) n), x ((size_t) n), y ((size_t) n);
+              for (int i = 0; i < n; ++i) a[(size_t) i] = amp * (float) std::sin (6.2831853 * 1000 * i / 48000.0);
+              for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
+              return 10 * std::log10 (energy (x, 48000, 2, 3)); };
+          const double lo = rms (4, 0.01f) - rms (2, 0.01f); check (std::abs (lo - 7.8) < 0.5, "Muelle: el Empuje sube unos 3,9 dB por numero", lo);
+          const double hi = rms (8, 0.5f) - rms (8, 0.05f); check (hi < 6, "Muelle: apretado, se sujeta", hi); }
+        { HallParams q; q.algorithm = algSpring; q.infinite = true; Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = 48000 * 16; V a ((size_t) n), x ((size_t) n), y ((size_t) n); unsigned z = 7;
+          for (int i = 0; i < 48000 * 6; ++i) { z = z * 1664525u + 1013904223u; a[(size_t) i] = 0.3f * (float) ((int) z) / 2147483648.0f; }
+          for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
+          const double e = energy (x, 48000, 14, 15); check (peak (x) < 3 && e > 0.1 * energy (x, 48000, 6, 7), "Muelle: Infinite se sostiene sin dispararse", peak (x)); }
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
     }

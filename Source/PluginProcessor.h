@@ -88,7 +88,7 @@ private:
     float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
 
     hole::Reverb reverb;
-    std::array<std::atomic<float>*, 448> all {};
+    std::array<std::atomic<float>*, 464> all {};
     std::array<float, 448> last {};
     std::atomic<float> ecos[3][hole::kEarly][2][2];
     int lastEco = -1;
@@ -96,7 +96,7 @@ private:
     std::array<std::atomic<float>*, 2> slotType {}, panV {}, dirV {}, sndV {}, out1V {}, outV {}, fxType {}, eqOnV {}, eqLink {};
     std::array<std::array<std::atomic<float>*, hole::numFxFields>, 2> fxV {};
     std::array<std::array<std::atomic<float>*, 14>, 2> eqV {};          // despues y antes: siete mandos de L (o de los dos) y siete de R
-    std::atomic<float>* erSend, *colorP, *moveP, *shimP, *shimStP, *fbP, *fbLowP, *fbHighP, *infP, *frzP;
+    std::atomic<float>* erSend, *sDriveP, *sTimeP, *sToneP, *colorP, *moveP, *shimP, *shimStP, *fbP, *fbLowP, *fbHighP, *infP, *frzP;
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
     std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT, *volE, *volT;

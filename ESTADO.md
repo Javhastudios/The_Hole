@@ -197,7 +197,22 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 ## Pruebas
 `tests/engine_test.cpp` (ecos en su sitio, cruces, duración, extremos, chasquidos, SysEx), `tests/smoke.cpp` (plugin completo, ratón y capturas) y pluginval nivel 5, en cada subida.
 
-## 0.12.1
+## Versión 0.13.0 (21/12/2026): Muelle
+Tipo nuevo, propio (`Source/dsp/Spring.h`), medido con cinco tomas de una unidad de muelles del usuario (tres muelles por lado; mandos Input, Dry y Reverb).
+- **Cómo es:** Empuje → techo → filtros del transductor (paso alto 230 Hz, paso bajo hacia 7,6 kHz) → retraso de 23,7 ms (primer golpe, limpio, igual en todas las frecuencias)
+  → tres muelles en paralelo, con vueltas de 26,8, 30,4 y 34,2 ms (el lado R, algo distintas a propósito) y 25 difusores estirados en cada vuelta: los agudos llegan algo más tarde
+  en cada rebote (medido: unos 6 ms más tarde a 3,5 kHz que a 800 Hz en el primer rebote). Los tres se mezclan entre sí sin perder nada, para que los rebotes se espesen.
+- **Medido y comprobado:** primer golpe 23,7 ms; primeros rebotes entre 52 y 66 ms; cola de unos 2,7 s de 250 Hz a 2 kHz, más corta en agudos; espectro del golpe y de la cola a ±2 dB
+  entre 200 Hz y 5 kHz.
+- **Empuje** (1 a 10, como el Input de la unidad): cada número sube unos 3,9 dB. Al apretar, la unidad **no recorta en seco**: sujeta el nivel (techo fijo) y da pocos armónicos
+  (−15 a −24 dB aun muy apretada). Se imita con un limitador rápido (1 ms, suelta en 150 ms) y un redondeo suave. Con la rampa y los tonos de la pista de efectos: compresión y
+  armónicos a 2-3 dB de la unidad. El volumen sube con el Empuje, como en la unidad: referencia en el 4.
+- **Duración** (0,5 a 10 s, de salida 2,7) y **Brillo** (−100 a +100 %): extras, de salida los de la unidad.
+- Mute Reflexiones = el primer golpe; Mute Cola = los rebotes. Funcionan COLOR, Movimiento, Feedback (se sostiene hacia el 85 %), Shimmer (se sostiene al 100 %), Infinite y Freeze.
+- No imitado: el sonido seco que se cuela en el lado R y el cruce entre lados (averías de la unidad, decisión del usuario) y unos silbidos agudos tardíos (de 4 a 7 kHz, hacia 1-2 s, a −30 dB).
+- Seis presets en la familia **Muelles**: tal cual, limpio, apretado, oscuro, largo y dub. Botón «Muelle» junto a los demás tipos.
+
+## Versión 0.12.1
 
 - **Shimmer más suave en la mitad del recorrido.** Con colas largas se notaba cargado ya al 40-50 %. Ahora el mando sigue una curva: lo que antes daba el 20 % lo da hacia el 45 %, el 70 % se parece al antiguo 50 %, y el 100 % queda igual (se sostiene). Medido con Marea, Horizonte de sucesos y Planeta hueco.
 

@@ -17,7 +17,7 @@ static const std::vector<Row>& rows (int algorithm)
         { -2, "Center Output", "salida del centro" }, { er1, "Early Ref.", "directo a la salida" } };
     static const std::vector<Row> early { { -1, "Reverb Level", "entrada a todo" }, { pre1, "Predelay", "antes de los ecos" }, { -3, "CH1 a CH2", "de la izquierda a R" }, { -4, "Direct Level", "sonido sin reverb" } };
     static const std::vector<Row> none;
-    return algorithm == algDual ? none : algorithm == algEarly ? early : algorithm == algGate ? gate : algorithm == algPlate ? plate : hall;
+    return algorithm == algDual || algorithm == algSpring ? none : algorithm == algEarly ? early : algorithm == algGate ? gate : algorithm == algPlate ? plate : hall;
 }
 static int rowStep (int algorithm) { return jmin (33, 264 / jmax (1, (int) rows (algorithm).size())); }
 
@@ -38,6 +38,8 @@ void EchoMap::paint (Graphics& g)
         for (int s = 0; s < 2; ++s) for (auto& e : p.early) if (e[s].level != 0) marks[s].push_back ({ (p.tap[hole::pre1][s].words + e[s].words) * p.timeScale * 0.025f, p.tap[hole::pre1][s].level * e[s].level, false, false });
     if (p.algorithm == hole::algDual)
         for (int s = 0; s < 2; ++s) for (int i = 0; i < 2; ++i) for (auto& e : hole::MonoSlot::echoes (p.dual.slot[i], s)) marks[s].push_back ({ e.words * 0.025f, e.gain * (i == 0 ? p.dual.out1[s] : 1.0f), e.tail, i == 1 });
+    if (p.algorithm == hole::algSpring)
+        for (int s = 0; s < 2; ++s) { bool first = true; for (auto [ms, lev] : hole::Spring::echoes (s, p.spring.time)) { marks[s].push_back ({ ms, lev, ! first, false }); first = false; } }
     if (simple) { maxMs = 120; for (auto& m : marks) for (auto& e : m) if (std::abs (e.level) > 0.03f) maxMs = jmax (maxMs, e.ms * 1.08f); }
     maxMs = jmin (6000.0f, jmax (maxMs, 250.0f));
     auto a = r.reduced (16, 12); a.removeFromLeft (14);
@@ -263,8 +265,9 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     panel.addAndMakeVisible (presets); for (auto* b : { &prevBtn, &nextBtn, &saveBtn, &moreBtn }) panel.addAndMakeVisible (b); panel.addChildComponent (nameBox); panel.addAndMakeVisible (link); panel.addAndMakeVisible (eqBtn); panel.addAndMakeVisible (note);
     presets.setTitle ("Preset"); note.setFont (theme::font (12.5f)); note.setColour (Label::textColourId, theme::mute);
 
-    for (auto& k : { std::pair<const char*, const char*> { "time", "Reverb Time" }, { "size", "Size" }, { "spread", "Spread" }, { "scale", "Time Scale" }, { "high", "Rotate High" }, { "basshz", "Rotate Bass Freq" }, { "bassdb", "Rotate Bass Level" }, { "presence", "Presence" }, { "grel", "Release Form" } })
-        panel.addAndMakeVisible (main.add (new Knob (proc, k.first, k.second)));
+    for (auto& k : { std::pair<const char*, const char*> { "time", "Reverb Time" }, { "size", "Size" }, { "spread", "Spread" }, { "scale", "Time Scale" }, { "high", "Rotate High" }, { "basshz", "Rotate Bass Freq" }, { "bassdb", "Rotate Bass Level" }, { "presence", "Presence" }, { "grel", "Release Form" },
+                       { "sdrive", "Empuje" }, { "stime", "Duración" }, { "stone", "Brillo" } })
+        panel.addAndMakeVisible (main.add (new Knob (proc, k.first, u8 (k.second))));
     for (auto& k : { std::pair<const char*, const char*> { "eqbh", "Bass Freq" }, { "eqbd", "Bass Level" }, { "eqmh", "PEQ Freq" }, { "eqmd", "PEQ Level" }, { "eqmq", "PEQ Q" }, { "eqth", "Treble Freq" }, { "eqtd", "Treble Level" } })
         for (int q = 0; q < 4; ++q) panel.addChildComponent (eq[q].add (new Knob (proc, (q < 2 ? "eq" : "pre") + String (k.first).substring (2) + (q & 1 ? "r" : ""), k.second)));
     panel.addChildComponent (fxPre); panel.addChildComponent (fxPost);
@@ -317,9 +320,9 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     link.setOn ((bool) proc.apvts.state.getProperty ("link", true));
     link.onClick = [this] { link.setOn (! link.isOn()); proc.apvts.state.setProperty ("link", link.isOn(), nullptr); };
     eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
-    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn, &preTab, &postTab, &colorTab, &eqPage, &fxPage, &eqLink, &eqSide }) panel.addAndMakeVisible (b);
+    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn, &springBtn, &preTab, &postTab, &colorTab, &eqPage, &fxPage, &eqLink, &eqSide }) panel.addAndMakeVisible (b);
     auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
-    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); }; earlyBtn.onClick = [alg] { alg (4); }; dualBtn.onClick = [alg] { alg (5); };
+    hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); }; earlyBtn.onClick = [alg] { alg (4); }; dualBtn.onClick = [alg] { alg (5); }; springBtn.onClick = [alg] { alg (6); };
     preTab.setName ("tabpre"); postTab.setName ("tabpost"); eqPage.setName ("pageeq"); fxPage.setName ("pagefx"); eqLink.setName ("eqlinkbtn"); eqSide.setName ("eqsidebtn");
     preTab.onClick = [this] { showPre = true; showColor = false; showStrip(); }; postTab.onClick = [this] { showPre = false; showColor = false; showStrip(); }; colorTab.onClick = [this] { showColor = true; showStrip(); };
     eqPage.onClick = [this] { showFx = false; showStrip(); }; fxPage.onClick = [this] { showFx = true; showStrip(); };
@@ -356,10 +359,10 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
 
     const int b = 12; int y = 64;
     map.setBounds (b, y, W - 2 * b, 178);
-    presets.setBounds (486, 18, 210, 30); nameBox.setBounds (486, 18, 266, 30); prevBtn.setBounds (700, 18, 24, 30); nextBtn.setBounds (728, 18, 24, 30); saveBtn.setBounds (758, 18, 78, 30); moreBtn.setBounds (842, 18, 76, 30); note.setBounds (922, 18, W - 930, 30); note.setMinimumHorizontalScale (0.8f);
+    presets.setBounds (508, 18, 188, 30); nameBox.setBounds (508, 18, 244, 30); prevBtn.setBounds (700, 18, 24, 30); nextBtn.setBounds (728, 18, 24, 30); saveBtn.setBounds (758, 18, 78, 30); moreBtn.setBounds (842, 18, 76, 30); note.setBounds (922, 18, W - 930, 30); note.setMinimumHorizontalScale (0.8f);
     link.setBounds (484, 254, 116, 26); muteE.setBounds (268, 254, 132, 26); pans[5]->setBounds (404, 254, 70, 26); muteT.setBounds (944, 254, 112, 26); pans[6]->setBounds (1060, 254, 76, 26);
     arrange();
-    { int x = 160; for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn }) { b->setBounds (x, 18, 50, 30); x += 54; } }
+    { int x = 158; for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn, &springBtn }) { const int w = b == &springBtn ? 56 : 44; b->setBounds (x, 18, w, 30); x += w + 4; } }
     ecoList.setBounds (640, 284, 496, 282); slot1.setBounds (24, 290, 582, 276); slot2.setBounds (640, 290, 496, 276);
     type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
     for (int s = 0; s < 6; ++s) pans[s < 4 ? s : s == 4 ? 4 : 7]->setBounds (1080, 586 + (s < 4 ? s + 1 : s == 4 ? 0 : 5) * 21, 50, 19);      // Entrada, la primera; Retraso, la ultima
@@ -386,10 +389,10 @@ void HoleEditor::arrange()
     const bool gate = a == hole::algGate; const int co = 2 + hole::numTaps * 4;
     for (int i = 2; i < co; ++i) nums[i]->setVisible (hole::tapExists (a, (i - 2) / 4));
     for (int s = 0; s < 2; ++s) nums[co + s]->setVisible (gate);
-    const bool early = a == hole::algEarly, dual = a == hole::algDual;
+    const bool early = a == hole::algEarly, dual = a == hole::algDual, spring = a == hole::algSpring;
     for (int i = co + 2; i < co + 5; ++i) nums[i]->setVisible (early);
-    for (int s = 0; s < 2; ++s) nums[s]->setVisible (! dual);
-    ecoList.setVisible (early); link.setVisible (! dual);
+    for (int s = 0; s < 2; ++s) nums[s]->setVisible (! dual && ! spring);
+    ecoList.setVisible (early); link.setVisible (! dual && ! spring);
     for (auto* c : { (Component*) &slot1, (Component*) &slot2, (Component*) &type1, (Component*) &type2 }) c->setVisible (dual);
     int y = 306;
     for (auto& r : rows (a))
@@ -404,12 +407,13 @@ void HoleEditor::arrange()
         y += step;
     }
     // mandos de la cola: cada tipo, los que tiene en el hardware
-    static const StringArray inGate { "size", "spread", "grel", "presence", "scale" };
+    static const StringArray inGate { "size", "spread", "grel", "presence", "scale" }, inSpring { "sdrive", "stime", "stone" };
     for (int i = 0; i < main.size(); ++i)
     {
-        const String id = main[i]->slider.getName(); const int g = inGate.indexOf (id);
-        main[i]->setVisible (early ? id == "scale" : dual ? false : gate ? g >= 0 : id != "grel" && ! (a == hole::algPlate && id.startsWith ("bass")));
-        if (early) main[i]->setBounds (24, 440, 122, 126);
+        const String id = main[i]->slider.getName(); const int g = inGate.indexOf (id), sp = inSpring.indexOf (id);
+        main[i]->setVisible (spring ? sp >= 0 : sp >= 0 ? false : early ? id == "scale" : dual ? false : gate ? g >= 0 : id != "grel" && ! (a == hole::algPlate && id.startsWith ("bass")));
+        if (sp >= 0) main[i]->setBounds (640 + sp * 126, 290, 122, 126);
+        else if (early) main[i]->setBounds (24, 440, 122, 126);
         else if (gate && g >= 0) main[i]->setBounds (638 + g * 101, 432, 98, 126);
         else main[i]->setBounds (640 + (i % 4) * 126, 290 + (i / 4) * 138, 122, 126);
     }
@@ -542,7 +546,7 @@ void HoleEditor::timerCallback()
     map.repaint();
     auto raw = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load() > 0.5f; };
     const bool eOn = raw ("eq"), pOn = raw ("pre"); arrange();
-    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (shownAlgo == hole::algHall); roomBtn.setOn (shownAlgo == hole::algRoom); plateBtn.setOn (shownAlgo == hole::algPlate); gateBtn.setOn (shownAlgo == hole::algGate); earlyBtn.setOn (shownAlgo == hole::algEarly); dualBtn.setOn (shownAlgo == hole::algDual);
+    eqBtn.setOn (showPre ? pOn : eOn); hallBtn.setOn (shownAlgo == hole::algHall); roomBtn.setOn (shownAlgo == hole::algRoom); plateBtn.setOn (shownAlgo == hole::algPlate); gateBtn.setOn (shownAlgo == hole::algGate); earlyBtn.setOn (shownAlgo == hole::algEarly); dualBtn.setOn (shownAlgo == hole::algDual); springBtn.setOn (shownAlgo == hole::algSpring);
     if (shownAlgo == hole::algEarly) ecoList.refresh(); if (shownAlgo == hole::algDual) { slot1.refresh(); slot2.refresh(); }
     muteE.setOn (raw ("mutee")); muteT.setOn (raw ("mutet"));
     for (int k = 0; k < 3; ++k) if (locks[k].on != proc.locked (k)) { locks[k].on = proc.locked (k); locks[k].repaint(); }
@@ -550,7 +554,7 @@ void HoleEditor::timerCallback()
     preTab.setOn (showPre && ! showColor); postTab.setOn (! showPre && ! showColor); colorTab.setOn (showColor);
     infBtn.setOn (raw ("infinite")); frzBtn.setOn (raw ("freeze"));
     colorTab.dot = true; colorTab.dotOn = proc.apvts.getRawParameterValue ("color")->load() > 0 || proc.apvts.getRawParameterValue ("move")->load() > 0 || proc.apvts.getRawParameterValue ("fb")->load() > 0 || raw ("infinite") || raw ("freeze");
-    { const bool tail = shownAlgo <= hole::algPlate; infBtn.setAlpha (tail ? 1.0f : 0.4f); frzBtn.setAlpha (tail ? 1.0f : 0.4f); }
+    { const bool tail = shownAlgo <= hole::algPlate || shownAlgo == hole::algSpring; infBtn.setAlpha (tail ? 1.0f : 0.4f); frzBtn.setAlpha (tail ? 1.0f : 0.4f); }
     const bool fx0 = proc.apvts.getRawParameterValue ("xatype")->load() > 0.5f, fx1 = proc.apvts.getRawParameterValue ("xbtype")->load() > 0.5f;
     for (auto* b : { &preTab, &postTab, &eqPage, &fxPage }) b->dot = true;       // el punto avisa de lo que esta encendido
     preTab.dotOn = pOn || fx0; postTab.dotOn = eOn || fx1; eqPage.dotOn = showPre ? pOn : eOn; fxPage.dotOn = showPre ? fx0 : fx1;
@@ -571,12 +575,21 @@ void HoleEditor::paintPanel (Graphics& g)
     auto card = [&] (int x, int y, int w, int h) { g.setColour (theme::panel); g.fillRoundedRectangle ((float) x, (float) y, (float) w, (float) h, 8); };
     card (12, 250, 606, 322); card (626, 250, W - 638, 322); card (12, 580, 876, 132); card (896, 580, W - 908, 132);
     g.setFont (theme::font (14.0f, true)); g.setColour (theme::ink);
-    const bool dual = shownAlgo == hole::algDual;
-    g.drawText (dual ? "Reverb 1" : shownAlgo == hole::algEarly ? "Entrada" : "Ecos", 24, 254, 200, 26, Justification::centredLeft); g.drawText (dual ? "Reverb 2" : shownAlgo == hole::algEarly ? "Early Reflections" : shownAlgo == hole::algGate ? "Gate" : "Cola", 640, 254, 200, 26, Justification::centredLeft);
+    const bool dual = shownAlgo == hole::algDual, spring = shownAlgo == hole::algSpring;
+    g.drawText (dual ? "Reverb 1" : spring ? "Muelle" : shownAlgo == hole::algEarly ? "Entrada" : "Ecos", 24, 254, 200, 26, Justification::centredLeft); g.drawText (dual ? "Reverb 2" : shownAlgo == hole::algEarly ? "Early Reflections" : shownAlgo == hole::algGate ? "Gate" : "Cola", 640, 254, 200, 26, Justification::centredLeft);
     g.setFont (theme::font (12.0f));
     static const char* const ends[6] { "Entrada", "L a R", "R a L", "Nivel L", "Nivel R", "Retraso" };
     for (int s = 0; s < 6; ++s) { g.setColour (s == 0 || s == 5 ? theme::ink : s & 1 ? cL : cR); g.drawText (ends[s], 1028, 586 + s * 21, 48, 19, Justification::centredRight); }
-    if (! dual) for (int s = 0; s < 2; ++s)
+    if (spring)
+    {
+        g.setColour (theme::ink); g.setFont (theme::font (13.5f));
+        g.drawFittedText (u8 ("Tres muelles por lado, medidos con una unidad de muelles. El sonido llega a los 23,7 ms en un golpe limpio y "
+                              "luego rebota: cada vuelta, los agudos llegan algo más tarde que los graves.\n\n"
+                              "Empuje: como el Input de la unidad. Cada número sube unos 4 dB y, al apretar, satura y se sujeta.\n\n"
+                              "Mute Reflexiones quita el primer golpe; Mute Cola, los rebotes. Duración y Brillo, de salida, los de la unidad."),
+                          28, 292, 570, 260, Justification::topLeft, 14);
+    }
+    if (! dual && ! spring) for (int s = 0; s < 2; ++s)
     {
         g.setColour (s ? cR : cL); g.drawText (String (s ? "R" : "L") + "  tiempo", 250 + s * 178, 284, 84, 18, Justification::centred); g.drawText ("nivel", 338 + s * 178, 284, 80, 18, Justification::centred);
     }
@@ -584,7 +597,7 @@ void HoleEditor::paintPanel (Graphics& g)
     {
         g.setColour (theme::mute); g.setFont (theme::font (12.0f));
         g.setFont (theme::font (11.0f));
-        g.drawFittedText (shownAlgo <= hole::algPlate ? u8 ("Freeze: además, no entra nada nuevo") : u8 ("Solo en Hall, Room y Plate"), 794, 664, 90, 40, Justification::topLeft, 3);
+        g.drawFittedText (shownAlgo <= hole::algPlate || shownAlgo == hole::algSpring ? u8 ("Freeze: además, no entra nada nuevo") : u8 ("Solo en Hall, Room, Plate y Muelle"), 794, 664, 90, 40, Justification::topLeft, 3);
         g.setColour (theme::line); g.fillRect (387, 598, 1, 100); g.fillRect (627, 598, 1, 100);
     }
     if (shownAlgo == hole::algGate)

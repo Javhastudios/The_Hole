@@ -4,6 +4,7 @@
 #include "Fx.h"
 #include "Mono.h"
 #include "Space.h"
+#include "Spring.h"
 #ifndef KDARK
 #define KDARK 0.02f
 #endif
@@ -16,8 +17,8 @@ enum Tap { pre1, pre2, crossPre, er1, er2, er2nd, crossEr, er3, pre2nd, crossPre
 
 struct EqParams { bool on = false; float bassHz = 500, bassDb = 0, midHz = 1000, midDb = 0, midQ = 1.04f, trebleHz = 4000, trebleDb = 0; };
 
-enum Algorithm { algHall, algRoom, algPlate, algGate, algEarly, algDual, numAlgorithms };
-inline bool tapExists (int algorithm, int tap) { return algorithm == algDual ? false : algorithm == algEarly ? tap == pre1 : algorithm == algGate ? tap <= er1 : tap < er3 || algorithm == algPlate; }
+enum Algorithm { algHall, algRoom, algPlate, algGate, algEarly, algDual, algSpring, numAlgorithms };      // Muelle: propio (Spring.h), medido con una unidad de muelles
+inline bool tapExists (int algorithm, int tap) { return algorithm == algDual || algorithm == algSpring ? false : algorithm == algEarly ? tap == pre1 : algorithm == algGate ? tap <= er1 : tap < er3 || algorithm == algPlate; }
 // Size y Spread llegan mas lejos en unos tipos que en otros
 inline float maxSpread (int algorithm) { return algorithm == algRoom || algorithm == algGate ? 2.5f : 1.5f; }
 inline float maxSize (int algorithm) { return algorithm == algGate ? 2.5f : 1.5f; }
@@ -55,6 +56,7 @@ struct HallParams
     float feedback = 0, fbLowHz = 150, fbHighHz = 7000;   // lo que sale vuelve a entrar, con Graves y Brillo
     bool infinite = false, freeze = false;               // la cola no se apaga (Hall, Room y Plate); Freeze cierra ademas la entrada
     float shimmer = 0, shimmerSemis = 12;                // Shimmer: otra vuelta, aparte del Feedback, que sube (o baja) de tono cada vez
+    SpringParams spring;                                 // Muelle: Empuje, Duracion y Brillo
 };
 
 struct Eq
@@ -93,11 +95,11 @@ public:
         for (int s = 0; s < 2; ++s) { pres[s] = 0; pre[s].clear(); post[s].clear(); }
         clearSpace();
     }
-    void clearSpace() { glue.clear(); loop.clear(); for (auto& l : loopAp) for (auto& a : l) a.clear(); tankEnv = 0; }
+    void clearSpace() { spring.clear(); glue.clear(); loop.clear(); for (auto& l : loopAp) for (auto& a : l) a.clear(); tankEnv = 0; }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; }
-    static bool hasHold (const HallParams& p) { return (p.infinite || p.freeze) && p.algorithm <= algPlate; }
+    void setNow (const HallParams& p) { target = p; now = p; spring.set (p.spring); geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; }
+    static bool hasHold (const HallParams& p) { return (p.infinite || p.freeze) && (p.algorithm <= algPlate || p.algorithm == algSpring); }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
     void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) { slot[i].set (p.dual.slot[i]); fx[i].set (p.fx[i]); } }
 
@@ -112,9 +114,11 @@ public:
         {
             heard[s] = now.preEq[s].on ? pre[s].run (dry[s]) : dry[s];
             const float x0 = (heard[s] * rev[s] + loop.sig[s]) * inGate;      // Feedback: lo que salio vuelve a entrar; Freeze cierra la entrada
+            sx[s] = x0 * enter;
             pres[s] += now.presence * (x0 - pres[s]);
             pline[s].push (now.algorithm == algEarly && s == 1 ? pres[1] + earlySend * pres[0] : pres[s]);
         }
+        if (now.algorithm == algSpring) { springs (outL, outR); space (outL, outR); after (outL, outR, heard); finish (outL, outR); return; }
         if (now.algorithm >= algEarly) { simple (outL, outR); space (outL, outR); after (outL, outR, heard); finish (outL, outR); return; }
         const bool plate = now.algorithm == algPlate, gate = now.algorithm == algGate;
         float tank[2] { 0, 0 };
@@ -255,6 +259,14 @@ private:
         if (p.algorithm == algPlate) for (int s = 0; s < 2; ++s) for (int k = 0; k < 2; ++k) g.in[s][k] = T::between (T::kIn[s][k], spread);
     }
 
+    // Muelle: el primer golpe cuenta como reflexion y el resto como cola (mutes y volumenes)
+    void springs (float& outL, float& outR)
+    {
+        float c[2], t[2]; spring.hold (hh); spring.process (sx, c, t);
+        const float k = spring.makeup() * kSpringOut;
+        outL = k * (c[0] * mute[0] * vol[0] + t[0] * mute[1] * vol[1]); outR = k * (c[1] * mute[0] * vol[0] + t[1] * mute[1] * vol[1]);
+    }
+
     // Early Reflection y dobles
     void simple (float& outL, float& outR)
     {
@@ -289,7 +301,7 @@ public:
         double direct = 0; for (int t : { er1, er2, crossEr, er3, er2nd }) direct += lev2 (t);
         const double r2 = 0.5 * ((double) target.reverbLevel[0] * target.reverbLevel[0] + (double) target.reverbLevel[1] * target.reverbLevel[1]);
         const int a = now.algorithm;
-        if (a == algDual) return 1.0;
+        if (a == algDual || a == algSpring) return 1.0;
         if (a == algEarly) { double e = 0; for (int k = 0; k < g1.earlyCount[0]; ++k) e += (double) g1.earlyGain[0][k] * g1.earlyGain[0][k]; return r2 * (direct + e * lev2 (pre1)) + 0.5 * ((double) target.direct[0] * target.direct[0] + (double) target.direct[1] * target.direct[1]); }
         if (a == algGate) { double e = 0; for (int i = 0; i < 3; ++i) for (int k = 0; k < g1.gateCount[i]; ++k) e += (double) g1.gateGain[i][k] * g1.gateGain[i][k]; return r2 * (direct + 0.5 * kGateGain * kGateGain * e * (lev2 (pre1) + lev2 (pre2))); }      // 0,5: ajustado con 4 presets
         const bool plate = a == algPlate; const double feed = lev2 (pre1) + lev2 (pre2) + lev2 (crossPre) + (plate ? lev2 (pre2nd) + lev2 (crossPre2) : 0.0);
@@ -318,7 +330,7 @@ private:
     void space (float& l, float& r)
     {
         glue.run (l, r, color, move);
-        const float y[2] { l, r }; loop.capture (y, fbAmt, fbNorm, shAmt, shSemis);
+        const float y[2] { l, r }; loop.capture (y, fbAmt, fbNorm, now.algorithm == algSpring ? shAmt * kSpringSh : shAmt, shSemis);
     }
 
     // Efecto y ecualizador de despues
@@ -389,6 +401,7 @@ private:
         bool c = go (now.time, target.time);
         c |= go (now.gate.release, target.gate.release); c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
+        go (now.spring.drive, target.spring.drive); go (now.spring.time, target.spring.time); go (now.spring.tone, target.spring.tone); spring.set (now.spring);
         c |= go (now.color, target.color); c |= go (now.move, target.move); move = now.move / kRef; go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
         if (now.infinite != target.infinite || now.freeze != target.freeze) { now.infinite = target.infinite; now.freeze = target.freeze; c = true; }
         go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); go (shAmt, now.freeze && hasHold (now) ? 0.0f : target.shimmer * target.shimmer); color = now.color / kRef; shSemis = target.shimmerSemis; loop.set (now.fbLowHz, now.fbHighHz);
@@ -409,7 +422,7 @@ private:
     {
         hold = hasHold (now);
         spreadGains (now, spreadTo);
-        if (now.algorithm >= algGate) { for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); } fbNorm = now.algorithm == algGate ? (float) (0.78 / std::sqrt (std::max (0.05, returned()))) : now.algorithm == algEarly ? 0.88f : 0.6f; return; }
+        if (now.algorithm >= algGate) { for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); } fbNorm = now.algorithm == algGate ? (float) (0.78 / std::sqrt (std::max (0.05, returned()))) : now.algorithm == algEarly ? 0.88f : now.algorithm == algSpring ? kSpringFb : 0.6f; return; }
         tapWeights (now.algorithm, now.time, weight);
         // Lo que se pierde por vuelta no depende de Size: con Size menor las vueltas son mas cortas y la cola dura menos (medido)
         static constexpr double LL[numAlgorithms][6] { { 7129, 7219, 7393, 7283, 0, 0 }, { 2851, 2887, 2953, 2909, 0, 0 }, { 7129, 7219, 7393, 7283, 7369, 7151 }, {}, {}, {} };
@@ -435,6 +448,17 @@ private:
     }
 
     static constexpr float kPlateIn[2] { 0.5625f, 0.65f }, kGateGain = 0.5f;
+#ifndef KSPRINGOUT
+#define KSPRINGOUT 0.92f
+#endif
+#ifndef KSPRINGFB
+#define KSPRINGFB 0.81f
+#endif
+    #ifndef KSPRINGSH
+#define KSPRINGSH 1.4f
+#endif
+    static constexpr float kSpringOut = KSPRINGOUT, kSpringFb = KSPRINGFB, kSpringSh = KSPRINGSH;      // el Muelle pierde mucho en agudos: el Shimmer necesita mas      // volumen del Muelle con el Empuje en 4 y su reparto del Feedback
+    Spring spring; float sx[2] {};
     Line pline[2], line[6], ap[2][2][2][3], in2[2][2], gline[3];
     Geometry g0 {}, g1 {};
     HallParams target, now;

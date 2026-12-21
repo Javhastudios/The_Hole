@@ -26,7 +26,7 @@ int main (int argc, char** argv)
     ScopedJuceInitialiser_GUI gui; const File out = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "smoke-out"); out.createDirectory();
     HoleProcessor p; p.setPlayConfigDetails (2, 2, 48000, 512); p.prepareToPlay (48000, 512);
     const File sandbox = out.getChildFile ("mis-presets"); sandbox.deleteRecursively(); HoleProcessor::userFolder() = sandbox;       // sin tocar los del usuario
-    check (p.own.size() == 50, "50 presets propios"); for (auto& f : p.own) { p.applyPreset (f); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.02f && g < 4)) check (false, f.name + ": " + String (g, 3)); }
+    check (p.own.size() == 56, "56 presets propios"); for (auto& f : p.own) { p.applyPreset (f); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.02f && g < 4)) check (false, f.name + ": " + String (g, 3)); }
     for (auto& f : p.factory) { p.applyPreset (f); p.prepareToPlay (48000, 512); double l; const float g = render (p, 3, &l); check (g > 0.01f && g < 16, f.name + ": suena, pico " + String (g, 3)); check (l < 0.9, f.name + ": se apaga"); }
     auto set = [&] (const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
     set ("mix", 0); p.prepareToPlay (48000, 512);
@@ -132,6 +132,13 @@ int main (int argc, char** argv)
         p.prepareToPlay (48000, 512); const float r1 = render (p, 1); check (std::isfinite (r1) && r1 > 0.001f, "Color: suena " + String (r1, 3));
         p.applyPreset (p.factory[0]); const auto d = p.current(); check (d.color == 0 && d.feedback == 0 && ! d.infinite && ! d.freeze, "los presets del hardware los dejan a 0");
         click ("tabpost"); check (find (*ed, "eqbh")->isShowing() && ! kc->isShowing(), "volver a Despues");
+    }
+    {   // Muelle
+        size_t i = 0; while (i < p.own.size() && p.own[i].p.algorithm != hole::algSpring) ++i;
+        check (i < p.own.size(), "hay presets de Muelle"); p.applyPreset (p.own[i]); wait (300);
+        auto* kd = find (*ed, "sdrive"); check (kd && kd->isShowing() && ! find (*ed, "time")->isShowing(), "Muelle: se ven sus mandos");
+        shot (*ed, out.getChildFile ("21-muelle.png")); p.prepareToPlay (48000, 512); const float g = render (p, 2); check (g > 0.01f && g < 4, "Muelle: suena " + String (g, 3));
+        set ("sdrive", 9); const auto c = p.current(); check (c.algorithm == hole::algSpring && std::abs (c.spring.drive - 9) < 0.01f, "Muelle: el Empuje llega al motor");
     }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;
