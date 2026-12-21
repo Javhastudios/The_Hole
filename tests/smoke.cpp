@@ -124,6 +124,15 @@ int main (int argc, char** argv)
         { const File bad1 = HoleProcessor::userFile ("roto"); bad1.replaceWithText ("<PRESETTHEHOLE"); check (! p.loadUser ("roto"), "un preset roto no se abre ni rompe nada"); }
         sandbox.deleteRecursively();
     }
+    {   // Color: COLOR, Feedback, Infinite y Freeze
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
+        p.applyPreset (p.own[9]); click ("tabcolor"); auto* kc = find (*ed, "color"); check (kc && kc->isShowing() && ! find (*ed, "eqbh")->isShowing(), "la pestana Color se abre");
+        set ("color", 60); set ("fb", 50); click ("infinitebtn"); wait (300); shot (*ed, out.getChildFile ("20-color.png"));
+        const auto c = p.current(); check (std::abs (c.color - 0.6f) < 0.001f && std::abs (c.feedback - 0.5f) < 0.001f && c.infinite, "Color: los mandos llegan al motor");
+        p.prepareToPlay (48000, 512); const float r1 = render (p, 1); check (std::isfinite (r1) && r1 > 0.001f, "Color: suena " + String (r1, 3));
+        p.applyPreset (p.factory[0]); const auto d = p.current(); check (d.color == 0 && d.feedback == 0 && ! d.infinite && ! d.freeze, "los presets del hardware los dejan a 0");
+        click ("tabpost"); check (find (*ed, "eqbh")->isShowing() && ! kc->isShowing(), "volver a Despues");
+    }
     ed->setSize (812, 504); wait (200); shot (*ed, out.getChildFile ("3-pequena.png"));
     ed.reset(); std::cout << (bad ? "FALLOS: " + String (bad) : String ("Todo bien")) << std::endl; return bad ? 1 : 0;
 }

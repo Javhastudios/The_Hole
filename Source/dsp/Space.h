@@ -1,0 +1,114 @@
+#pragma once
+// Extras propios de The Hole (el hardware no los tiene): COLOR, Feedback, Infinite y Freeze.
+// A 0, o apagados, no tocan nada: los presets del hardware suenan igual. Todo a 40 kHz.
+#include "Blocks.h"
+
+namespace hole
+{
+// Lectura entre dos muestras (d en muestras, d >= 1)
+inline float readFrac (const Line& l, float d)
+{
+    const int i = (int) d; const float f = d - (float) i;
+    return l.at (i) * (1 - f) + l.at (i + 1) * f;
+}
+
+// Difusor cuyo retraso se mueve un poco, para que nada suene a bucle ni a metal
+struct ModAp
+{
+    Line l; float base = 2, rate = 0, ph = 0;
+    void make (float d, float hz, float phase) { l.make (12); base = d; rate = hz / 40000; ph = phase; }
+    void clear() { l.clear(); }
+    float run (float x, float g, float move)
+    {
+        ph += rate; if (ph >= 1) ph -= 1;
+        const float d = base + move * (0.5f + 0.5f * std::sin (6.2831853f * ph));
+        const float z = readFrac (l, d - 1), w = x - g * z;
+        l.push (w); return g * w + z;
+    }
+};
+
+// COLOR: el pegamento. Mezcla la salida con una version difuminada, mas oscura y con los lados mas juntos.
+// Al subirlo, los ecos dejan de oirse uno a uno. A 0 no hace nada
+struct Glue
+{
+    ModAp ap[2][4]; float lp[2] {};
+    Glue()
+    {
+        static constexpr float D[2][4] { { 241, 383, 619, 937 }, { 263, 409, 659, 991 } };
+        for (int s = 0; s < 2; ++s) for (int k = 0; k < 4; ++k) ap[s][k].make (D[s][k], 0.43f + 0.17f * (float) k + 0.06f * (float) s, 0.25f * (float) k + 0.5f * (float) s);
+    }
+    void clear() { for (auto& s : ap) for (auto& a : s) a.clear(); lp[0] = lp[1] = 0; }
+    void run (float& L, float& R, float c)
+    {
+        if (c <= 0) return;
+        const float m = 0.3f * c, in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = 1 - 0.4f * c;
+        const float A = std::cos (1.5707963f * c), B = std::sin (1.5707963f * c);
+        float o[2];
+        for (int s = 0; s < 2; ++s)
+        {
+            float y = in[s];
+            for (auto& q : ap[s]) y = q.run (y, 0.62f, 12 * c);
+            lp[s] += a * (y - lp[s]); o[s] = lp[s];
+        }
+        L = A * L + B * o[0]; R = A * R + B * o[1];
+    }
+};
+
+// Desplazador de frecuencia: corre todo el espectro unos hercios (no es cambio de tono). Dos cadenas de pasa-todos en cuadratura
+struct Shifter
+{
+    float xa[4][2] {}, ya[4][2] {}, xb[4][2] {}, yb[4][2] {}, last = 0, ph = 0;
+    static float chain (float x, const float* c, float (*xs)[2], float (*ys)[2])
+    {
+        for (int i = 0; i < 4; ++i) { const float y = c[i] * (x + ys[i][1]) - xs[i][1]; xs[i][1] = xs[i][0]; xs[i][0] = x; ys[i][1] = ys[i][0]; ys[i][0] = y; x = y; }
+        return x;
+    }
+    void clear() { *this = Shifter(); }
+    float run (float x, float hz)
+    {
+        static constexpr float A[4] { 0.6923878f * 0.6923878f, 0.9360654322959f * 0.9360654322959f, 0.9882295226860f * 0.9882295226860f, 0.9987488452737f * 0.9987488452737f };
+        static constexpr float B[4] { 0.4021921162426f * 0.4021921162426f, 0.8561710882420f * 0.8561710882420f, 0.9722909545651f * 0.9722909545651f, 0.9952884791278f * 0.9952884791278f };
+        const float i = chain (x, A, xa, ya), q = last; last = chain (x, B, xb, yb);
+        ph += hz / 40000; if (ph >= 1) ph -= 1; if (ph < 0) ph += 1;
+        return i * std::cos (6.2831853f * ph) - q * std::sin (6.2831853f * ph);
+    }
+};
+
+// Feedback: lo que sale de la reverb vuelve a entrar, filtrado por Graves (paso alto) y Brillo (paso bajo).
+// Un limitador limpio, sin saturar, impide que se dispare
+struct Feedback
+{
+    ModAp ap[2][3]; Shifter shift[2];
+    Feedback()
+    {
+        static constexpr float D[2][3] { { 149, 347, 773 }, { 167, 373, 811 } };
+        for (int s = 0; s < 2; ++s) for (int k = 0; k < 3; ++k) ap[s][k].make (D[s][k], 0.37f + 0.29f * (float) k + 0.13f * (float) s, 0.3f * (float) k + 0.5f * (float) s);
+    }
+    float hpY[2] {}, hpX[2] {}, l1[2] {}, l2[2] {}, env = 0, sig[2] {}, hpA = 1, lpB = 1;
+    void set (float lowHz, float highHz)
+    {
+        hpA = 1 / (1 + 6.2831853f * std::max (10.0f, lowHz) / 40000);
+        lpB = 1 - std::exp (-6.2831853f * std::min (highHz, 18000.0f) / 40000);
+    }
+    void clear() { for (int s = 0; s < 2; ++s) hpY[s] = hpX[s] = l1[s] = l2[s] = sig[s] = 0; env = 0; for (auto& q : ap) for (auto& a : q) a.clear(); for (auto& q : shift) q.clear(); }
+    // amount de 0 a 1; norm: 1 / raiz de la energia que devuelve la reverb (la calcula Hall)
+    void capture (const float* y, float amount, float norm)
+    {
+        if (amount <= 0) { sig[0] = sig[1] = 0; env *= 0.99985f; return; }      // apagado: no gasta
+        float v[2];
+        for (int s = 0; s < 2; ++s)
+        {
+            const float h = hpA * (hpY[s] + y[s] - hpX[s]); hpX[s] = y[s]; hpY[s] = h;
+            l1[s] += lpB * (h - l1[s]); l2[s] += lpB * (l1[s] - l2[s]); v[s] = l2[s];
+        }
+        // Difusores que se mueven y un poco de cruce: asi ninguna frecuencia se queda resonando vuelta tras vuelta
+        { const float a = v[0], b = v[1]; v[0] = 0.8f * a + 0.2f * b; v[1] = 0.8f * b + 0.2f * a; }
+        for (int s = 0; s < 2; ++s) { for (auto& q : ap[s]) v[s] = q.run (v[s], 0.6f, 24); v[s] = shift[s].run (v[s], s ? -1.5f : 1.5f); }      // izquierda sube, derecha baja
+        const float p = std::max (std::abs (y[0]), std::abs (y[1]));          // vigila lo que sale
+        env = p > env ? p : env * 0.99985f;                               // vuelve en unos 0,2 s
+        const float lim = env > 0.35f ? 0.35f / env : 1.0f, g = kMax * amount * norm * lim;
+        for (int s = 0; s < 2; ++s) sig[s] = g * v[s];
+    }
+    static constexpr float kMax = 0.97f;      // al 100 %, cada vuelta devuelve casi todo
+};
+}

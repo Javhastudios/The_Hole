@@ -6,6 +6,18 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.10.0 (21/12/2026): pestaña Color (COLOR, Feedback, Infinite y Freeze)
+Extras propios, en `Source/dsp/Space.h`. A 0 o apagados no tocan nada (comprobado: salida idéntica bit a bit). Los presets del hardware los ponen a 0.
+- **COLOR** (idea del usuario: de la claridad del hardware al empaste tipo Blackhole, "el pegamento"; en toda la reverb). Al subirlo: mezcla la salida con una versión pasada por
+  cuatro difusores que se mueven (g 0,62, 6 a 25 ms), con los lados más juntos (30 %) y un paso bajo suave; los lados se cruzan un 25 % antes de la cola y cada vuelta se oscurece (Rotate High × 0,65 al máximo).
+  Ajustado a oído y con medidas; **pendiente de calibrar con tomas del Blackhole del usuario** (pista `Prueba_Espacios_48k_24bit.wav`).
+- **Feedback:** la salida (antes del efecto y el ecualizador de después) vuelve a entrar, antes de los predelays. Graves (paso alto, 20 Hz a 1 kHz) y Brillo (paso bajo de dos polos, 1 a 18 kHz).
+  Para que no se quede pitando: tres difusores que se mueven, un 20 % de cruce y un desplazador de frecuencia de 1,5 Hz (izquierda sube, derecha baja). Limitador limpio sobre la salida.
+  El mando se reparte con la energía que devuelve cada preset: medido con 45 presets, la cola empieza a sostenerse hacia el 85 % del mando en todos los tipos (60 % a 150 %).
+- **Infinite** (Hall, Room y Plate): las vueltas de la cola dejan de perder sonido, con dos difusores que se mueven en cada línea para que no suene a bucle. Si sube mucho, se frena un poco.
+  **Freeze**: lo mismo y, además, cierra la entrada. En Gate, Early y Doble no hacen nada (no hay cola que congelar).
+- Pestaña **Color** junto a Antes y Después.
+
 ## Versión 0.9.0 (20/12/2026): primeras ideas propias
 Las tres pequeñas de la lista del usuario, y los presets con todos los mandos.
 - **Retraso** (abajo a la derecha): mueve toda la reverb, ecos y cola, sin cambiarla. De 2,4 a 11 ms; de salida 2,807, el del hardware. Por debajo de unos 2,34 ms no se puede sin retrasar el original

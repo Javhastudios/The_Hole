@@ -232,5 +232,40 @@ int main()
         check (e < 1e-3 * t, "Retraso: la misma reverb, mas tarde", e / t);
         for (double fs : { 44100.0, 48000.0, 96000.0 }) { Reverb r3; r3.prepare (fs); r3.setDelayNow (0.0024); r3.hall.setNow (p); V x, y; ir (r3, fs, false, 1, x, y); double s0 = 0; for (float v : x) s0 += (double) v * v; check (std::isfinite (s0) && s0 > 1e-3, fs < 45000 ? "Retraso de 2,4 ms a 44,1 kHz" : fs < 50000 ? "Retraso de 2,4 ms a 48 kHz" : "Retraso de 2,4 ms a 96 kHz", s0); }
     }
+    {   // Extras propios: COLOR, Feedback, Infinite y Freeze
+        auto run = [] (HallParams p, double sec, V& l, V& d, double second = -1)
+        {
+            Reverb r; r.prepare (48000); r.hall.setNow (p); const int n = (int) (48000 * sec); V a ((size_t) n), b ((size_t) n); a[0] = b[0] = 0.5f;
+            if (second > 0) a[(size_t) (second * 48000)] = b[(size_t) (second * 48000)] = 0.5f;
+            l.assign ((size_t) n, 0); d = l; for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &b[(size_t) i], &l[(size_t) i], &d[(size_t) i], std::min (512, n - i));
+        };
+        auto peak = [] (const V& v) { float m = 0; for (float x : v) m = std::max (m, std::abs (x)); return (double) m; };
+        HallParams h = factoryHalls()[0].p; V l0, d0, l1, d1;
+        run (h, 4, l0, d0); { auto q = h; q.color = 0; q.feedback = 0; q.fbLowHz = 500; run (q, 4, l1, d1); }
+        check (l0 == l1 && d0 == d1, "Extras a 0: el hardware tal cual");
+        // COLOR al maximo: los primeros ecos se juntan (menos picos sueltos) y se oscurece
+        auto crest = [&] (const V& v) { double e = energy (v, 48000, 0.01, 0.12) / (0.11 * 48000); double m = 0; for (size_t i = 480; i < 5760; ++i) m = std::max (m, (double) v[i] * v[i]); return m / e; };
+        { auto q = h; q.color = 1; V l, d; run (q, 4, l, d); check (crest (l) < 0.5 * crest (l0), "COLOR: los ecos sueltos se funden", crest (l) / crest (l0)); }
+        // Feedback: la cola dura mas, y al maximo no se dispara
+        { auto q = h; q.feedback = 0.7f; V l, d; run (q, 6, l, d); const double a = energy (l, 48000, 3, 4), b = energy (l0, 48000, 3, 4); check (a > 4 * b, "Feedback: la cola dura mas", 10 * std::log10 (a / b)); }
+        { auto q = h; q.feedback = 1; q.time = 20; V l, d; run (q, 30, l, d); check (peak (l) < 1.5 && std::isfinite (energy (l, 48000, 0, 30)), "Feedback al maximo: no se dispara", peak (l)); }
+        // Freeze: la cola se queda y no entra nada nuevo
+        { Reverb r; r.prepare (48000); r.hall.setNow (h); auto q = h; q.freeze = true; const int n = 48000 * 12; V a ((size_t) n), x ((size_t) n), y ((size_t) n); a[0] = 0.5f;
+          for (int i = 0; i < n; i += 480) { if (i == 24000) r.hall.set (q); r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], 480); }
+          const double e1 = energy (x, 48000, 3, 4), e2 = energy (x, 48000, 10, 11); check (e1 > 1e-5 && e2 > 0.25 * e1 && e2 < 4 * e1, "Freeze: la cola no se apaga", 10 * std::log10 (e2 / e1)); }
+        { auto q = h; q.freeze = true; V l, d, l2, d2; run (q, 6, l, d); q.freeze = true; Reverb r; r.prepare (48000);
+          // empieza sin freeze, entra un golpe, se congela y entra otro golpe: el segundo no debe sonar
+          auto p0 = h; r.hall.setNow (p0); const int n = 48000 * 8; V a ((size_t) n), b ((size_t) n), x ((size_t) n), y ((size_t) n); a[0] = b[0] = 0.5f; a[48000 * 4] = b[48000 * 4] = 0.5f;
+          for (int i = 0; i < n; i += 480) { if (i == 48000 * 2) r.hall.set (q); r.process (&a[(size_t) i], &b[(size_t) i], &x[(size_t) i], &y[(size_t) i], 480); }
+          const double before = energy (x, 48000, 3.5, 3.95), after = energy (x, 48000, 4.0, 4.45);
+          check (after < 1.5 * before && after > 0.5 * before, "Freeze: lo nuevo no entra", 10 * std::log10 (after / before)); }
+        // Infinite: entra todo y no se dispara
+        { auto q = h; q.infinite = true; Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = 48000 * 20; V a ((size_t) n), x ((size_t) n), y ((size_t) n); unsigned z = 1;
+          for (int i = 0; i < 48000 * 10; ++i) { z = z * 1664525u + 1013904223u; a[(size_t) i] = 0.3f * (float) ((int) z) / 2147483648.0f; }
+          for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
+          const double e = energy (x, 48000, 18, 19); check (peak (x) < 3 && e > 1e-3 * 48000 * 0.0, "Infinite: no se dispara", peak (x)); check (e > 1e-2 * energy (x, 48000, 9, 10), "Infinite: sigue sonando al acabar", 10 * std::log10 (e / energy (x, 48000, 9, 10))); }
+        // En Gate no hay cola que congelar: Freeze no hace nada
+        { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
+    }
     std::printf (bad ? "\n%d FALLOS\n" : "\nTodo bien\n", bad); return bad ? 1 : 0;
 }

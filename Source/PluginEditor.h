@@ -138,9 +138,10 @@ private:
     Panel panel;                       // todo va aqui, a 1160x720, y se escala entero
     EchoMap map;
     juce::ComboBox presets;
+    Pill colorTab { "Color" }, infBtn { "Infinite" }, frzBtn { "Freeze" };
     Pill prevBtn { "<" }, nextBtn { ">" }, saveBtn { "Guardar" }, moreBtn { juce::String::fromUTF8 ("Más…") }, link { "Enlazar L y R" }, hallBtn { "Hall" }, roomBtn { "Room" }, plateBtn { "Plate" }, gateBtn { "Gate" }, earlyBtn { "Early" }, dualBtn { "Doble" }, muteE { "Mute Reflexiones" }, muteT { "Mute Cola" }, eqBtn { "EQ" }, preTab { juce::String::fromUTF8 ("Antes") }, postTab { juce::String::fromUTF8 ("Después") }, eqPage { "EQ" }, fxPage { "Efecto" }, eqLink { "L = R" }, eqSide { "L" };
     void showStrip();                  // banda de abajo: antes o despues, ecualizador o efecto
-    juce::OwnedArray<Knob> main, eq[4], out;         // ecualizadores: despues L, despues R, antes L, antes R
+    juce::OwnedArray<Knob> main, eq[4], out, extra;         // ecualizadores: despues L, despues R, antes L, antes R
     FxPanel fxPre, fxPost; juce::ComboBox fxType[2];
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> fxAtt[2];
     juce::OwnedArray<Number> nums;     // reverb level, los 10 ecos (Hall y Room usan 7, Gate 4) y el nivel del centro del Gate
@@ -156,7 +157,7 @@ private:
     LockButton locks[3];       // Mezcla, Entrada, Salida
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label note;
-    bool linking = false, showPre = false, showFx = false, eqRight = false;
+    bool linking = false, showPre = false, showFx = false, eqRight = false, showColor = false;
     int shownAlgo = -1;
     juce::String shown;
     int noteTicks = 0;

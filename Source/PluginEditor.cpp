@@ -269,6 +269,10 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         for (int q = 0; q < 4; ++q) panel.addChildComponent (eq[q].add (new Knob (proc, (q < 2 ? "eq" : "pre") + String (k.first).substring (2) + (q & 1 ? "r" : ""), k.second)));
     panel.addChildComponent (fxPre); panel.addChildComponent (fxPost);
     for (int q = 0; q < 2; ++q) { auto& c = fxType[q]; c.addItemList (HoleProcessor::fxNames(), 1); c.setName (q ? "xbtype" : "xatype"); c.setTitle (q ? u8 ("Efecto de después") : String ("Efecto de antes")); panel.addChildComponent (c); fxAtt[q] = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, c.getName(), c); }
+    for (auto& k : { std::pair<const char*, const char*> { "color", "COLOR" }, { "fb", "Feedback" }, { "fblow", "Graves" }, { "fbhigh", "Brillo" } }) panel.addChildComponent (extra.add (new Knob (proc, k.first, k.second)));
+    for (auto* b : { &infBtn, &frzBtn }) { b->colour = theme::accSoft; panel.addChildComponent (b); }
+    infBtn.setName ("infinitebtn"); frzBtn.setName ("freezebtn"); colorTab.setName ("tabcolor");
+    infBtn.onClick = [this] { flip ("infinite"); }; frzBtn.onClick = [this] { flip ("freeze"); };
     panel.addAndMakeVisible (out.add (new Knob (proc, "mix", "Mezcla"))); panel.addAndMakeVisible (out.add (new Knob (proc, "gain", "Salida")));
 
     // orden: fila, lado, tiempo/nivel
@@ -312,11 +316,11 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     link.setOn ((bool) proc.apvts.state.getProperty ("link", true));
     link.onClick = [this] { link.setOn (! link.isOn()); proc.apvts.state.setProperty ("link", link.isOn(), nullptr); };
     eqBtn.onClick = [this] { flip (showPre ? "pre" : "eq"); };
-    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn, &preTab, &postTab, &eqPage, &fxPage, &eqLink, &eqSide }) panel.addAndMakeVisible (b);
+    for (auto* b : { &hallBtn, &roomBtn, &plateBtn, &gateBtn, &earlyBtn, &dualBtn, &preTab, &postTab, &colorTab, &eqPage, &fxPage, &eqLink, &eqSide }) panel.addAndMakeVisible (b);
     auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
     hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); }; earlyBtn.onClick = [alg] { alg (4); }; dualBtn.onClick = [alg] { alg (5); };
     preTab.setName ("tabpre"); postTab.setName ("tabpost"); eqPage.setName ("pageeq"); fxPage.setName ("pagefx"); eqLink.setName ("eqlinkbtn"); eqSide.setName ("eqsidebtn");
-    preTab.onClick = [this] { showPre = true; showStrip(); }; postTab.onClick = [this] { showPre = false; showStrip(); };
+    preTab.onClick = [this] { showPre = true; showColor = false; showStrip(); }; postTab.onClick = [this] { showPre = false; showColor = false; showStrip(); }; colorTab.onClick = [this] { showColor = true; showStrip(); };
     eqPage.onClick = [this] { showFx = false; showStrip(); }; fxPage.onClick = [this] { showFx = true; showStrip(); };
     // Al separar los lados, el derecho empieza donde estaba el izquierdo
     eqLink.onClick = [this]
@@ -359,11 +363,13 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
     for (int s = 0; s < 6; ++s) pans[s < 4 ? s : s == 4 ? 4 : 7]->setBounds (1080, 586 + (s < 4 ? s + 1 : s == 4 ? 0 : 5) * 21, 50, 19);      // Entrada, la primera; Retraso, la ultima
     locks[0].setBounds (898, 590, 14, 14); locks[2].setBounds (969, 590, 14, 14); locks[1].setBounds (1133, 588, 14, 14);
-    preTab.setBounds (16, 588, 54, 26); postTab.setBounds (73, 588, 84, 26); eqPage.setBounds (16, 618, 54, 26); fxPage.setBounds (73, 618, 84, 26);
-    eqBtn.setBounds (16, 648, 141, 26); eqLink.setBounds (16, 678, 54, 26); eqSide.setBounds (73, 678, 84, 26);
-    for (auto& c : fxType) c.setBounds (16, 648, 141, 28);
-    for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (163 + i * 102, 590, 102, 116);
-    fxPre.setBounds (170, 592, 716, 110); fxPost.setBounds (170, 592, 716, 110);
+    preTab.setBounds (16, 588, 58, 26); postTab.setBounds (77, 588, 82, 26); colorTab.setBounds (162, 588, 64, 26); eqPage.setBounds (16, 618, 58, 26); fxPage.setBounds (77, 618, 82, 26);
+    eqBtn.setBounds (16, 648, 143, 26); eqLink.setBounds (16, 678, 58, 26); eqSide.setBounds (77, 678, 82, 26);
+    for (auto& c : fxType) c.setBounds (16, 648, 143, 28);
+    for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (232 + i * 93, 590, 93, 116);
+    fxPre.setBounds (236, 592, 650, 110); fxPost.setBounds (236, 592, 650, 110);
+    for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (236 + i * 100 + (i ? 22 : 0), 590, 96, 116);
+    infBtn.setBounds (670, 600, 100, 26); frzBtn.setBounds (776, 600, 100, 26);
     for (int i = 0; i < 2; ++i) out[i]->setBounds (900 + i * 68, 590, 68, 116);
     showStrip();
 
@@ -417,6 +423,14 @@ void HoleEditor::arrange()
 
 void HoleEditor::showStrip()
 {
+    for (auto* k : extra) k->setVisible (showColor); infBtn.setVisible (showColor); frzBtn.setVisible (showColor);
+    for (auto* b : { (Component*) &eqPage, (Component*) &fxPage }) b->setVisible (! showColor);
+    if (showColor)
+    {
+        for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setVisible (false);
+        for (auto* c : { (Component*) &fxPre, (Component*) &fxPost, (Component*) &fxType[0], (Component*) &fxType[1], (Component*) &eqBtn, (Component*) &eqLink, (Component*) &eqSide }) c->setVisible (false);
+        panel.repaint(); return;
+    }
     const bool tied = proc.apvts.getRawParameterValue (showPre ? "prelink" : "eqlink")->load() > 0.5f; if (tied) eqRight = false;
     for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setVisible (! showFx && q == (showPre ? 2 : 0) + (eqRight ? 1 : 0));
     fxPre.setVisible (showFx && showPre); fxPost.setVisible (showFx && ! showPre); fxType[0].setVisible (showFx && showPre); fxType[1].setVisible (showFx && ! showPre);
@@ -532,12 +546,15 @@ void HoleEditor::timerCallback()
     muteE.setOn (raw ("mutee")); muteT.setOn (raw ("mutet"));
     for (int k = 0; k < 3; ++k) if (locks[k].on != proc.locked (k)) { locks[k].on = proc.locked (k); locks[k].repaint(); }
     for (int v = 0; v < 3; ++v) { const bool r = proc.apvts.getRawParameterValue (HoleProcessor::gateId (v, 'd'))->load() > 0.5f; gateDir[v]->setOn (r); gateDir[v]->setButtonText (r ? u8 ("Al revés") : String ("Normal")); }
-    preTab.setOn (showPre); postTab.setOn (! showPre);
+    preTab.setOn (showPre && ! showColor); postTab.setOn (! showPre && ! showColor); colorTab.setOn (showColor);
+    infBtn.setOn (raw ("infinite")); frzBtn.setOn (raw ("freeze"));
+    colorTab.dot = true; colorTab.dotOn = proc.apvts.getRawParameterValue ("color")->load() > 0 || proc.apvts.getRawParameterValue ("fb")->load() > 0 || raw ("infinite") || raw ("freeze");
+    { const bool tail = shownAlgo <= hole::algPlate; infBtn.setAlpha (tail ? 1.0f : 0.4f); frzBtn.setAlpha (tail ? 1.0f : 0.4f); }
     const bool fx0 = proc.apvts.getRawParameterValue ("xatype")->load() > 0.5f, fx1 = proc.apvts.getRawParameterValue ("xbtype")->load() > 0.5f;
     for (auto* b : { &preTab, &postTab, &eqPage, &fxPage }) b->dot = true;       // el punto avisa de lo que esta encendido
     preTab.dotOn = pOn || fx0; postTab.dotOn = eOn || fx1; eqPage.dotOn = showPre ? pOn : eOn; fxPage.dotOn = showPre ? fx0 : fx1;
     eqPage.setOn (! showFx); fxPage.setOn (showFx); eqBtn.setButtonText ((showPre ? pOn : eOn) ? "EQ encendido" : "EQ apagado");
-    const bool tied = raw (showPre ? "prelink" : "eqlink"); if (tied != eqLink.isOn()) showStrip();
+    const bool tied = raw (showPre ? "prelink" : "eqlink"); if (! showColor && tied != eqLink.isOn()) showStrip();
     for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setAlpha ((q < 2 ? eOn : pOn) ? 1.0f : 0.4f);
     fxPre.refresh(); fxPost.refresh();
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) nums[2 + t * 4 + s * 2]->setAlpha (nums[3 + t * 4 + s * 2]->getValue() != 0 ? 1.0f : 0.45f);   // sin nivel, el tiempo no cuenta
@@ -561,6 +578,13 @@ void HoleEditor::paintPanel (Graphics& g)
     if (! dual) for (int s = 0; s < 2; ++s)
     {
         g.setColour (s ? cR : cL); g.drawText (String (s ? "R" : "L") + "  tiempo", 250 + s * 178, 284, 84, 18, Justification::centred); g.drawText ("nivel", 338 + s * 178, 284, 80, 18, Justification::centred);
+    }
+    if (showColor)
+    {
+        g.setColour (theme::mute); g.setFont (theme::font (12.0f));
+        g.drawFittedText (u8 ("COLOR: de la claridad del hardware (0) al empaste. Feedback: lo que sale vuelve a entrar; Graves y Brillo lo filtran en cada vuelta."), 670, 636, 212, 44, Justification::topLeft, 3);
+        g.drawFittedText (shownAlgo <= hole::algPlate ? u8 ("Infinite: la cola no se apaga. Freeze: además, no entra nada nuevo.") : u8 ("Infinite y Freeze: solo en Hall, Room y Plate."), 670, 682, 212, 26, Justification::topLeft, 2);
+        g.setColour (theme::line); g.fillRect (345, 598, 1, 100);
     }
     if (shownAlgo == hole::algGate)
     {

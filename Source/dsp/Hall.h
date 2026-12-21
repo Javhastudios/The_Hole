@@ -3,7 +3,9 @@
 // Tiempos en "palabras": 1 palabra = 0,025 ms.
 #include "Fx.h"
 #include "Mono.h"
+#include "Space.h"
 #include <array>
+#include <complex>
 
 namespace hole
 {
@@ -44,6 +46,10 @@ struct HallParams
     DualParams dual;
     bool muteEarly = false, muteTail = false;     // no tocan los niveles
     float volume[2] { 1, 1 };   // de las reflexiones y de la cola, al lado de cada mute
+    // Extras propios (Space.h). A 0 o apagados, el hardware tal cual
+    float color = 0;            // COLOR: de la claridad del hardware (0) al empaste (1)
+    float feedback = 0, fbLowHz = 150, fbHighHz = 7000;   // lo que sale vuelve a entrar, con Graves y Brillo
+    bool infinite = false, freeze = false;               // la cola no se apaga (Hall, Room y Plate); Freeze cierra ademas la entrada
 };
 
 struct Eq
@@ -64,6 +70,8 @@ public:
         for (auto& e : ap) for (auto& s : e) for (auto& c : s) for (auto& a : c) a.make (13);
         for (auto& l : gline) l.make (15);
         for (auto& s : in2) for (auto& a : s) a.make (13);
+        static constexpr float LA[6][2] { { 113, 211 }, { 127, 233 }, { 139, 251 }, { 149, 263 }, { 157, 277 }, { 167, 293 } };
+        for (int i = 0; i < 6; ++i) for (int k = 0; k < 2; ++k) loopAp[i][k].make (LA[i][k], 0.31f + 0.11f * (float) i + 0.2f * (float) k, 0.17f * (float) i + 0.5f * (float) k);
         setNow (HallParams());
     }
 
@@ -78,10 +86,13 @@ public:
         for (auto& s : in2) for (auto& a : s) a.clear();
         for (int i = 0; i < 6; ++i) { lp[i] = 0; shelf[i].z = 0; back[i] = 0; }
         for (int s = 0; s < 2; ++s) { pres[s] = 0; pre[s].clear(); post[s].clear(); }
+        clearSpace();
     }
+    void clearSpace() { glue.clear(); loop.clear(); for (auto& l : loopAp) for (auto& a : l) a.clear(); tankEnv = 0; }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } }
+    void setNow (const HallParams& p) { target = p; now = p; geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; }
+    static bool hasHold (const HallParams& p) { return (p.infinite || p.freeze) && p.algorithm <= algPlate; }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
     void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) { slot[i].set (p.dual.slot[i]); fx[i].set (p.fx[i]); } }
 
@@ -95,11 +106,11 @@ public:
         for (int s = 0; s < 2; ++s)
         {
             heard[s] = now.preEq[s].on ? pre[s].run (dry[s]) : dry[s];
-            const float x0 = heard[s] * rev[s];
+            const float x0 = (heard[s] * rev[s] + loop.sig[s]) * inGate;      // Feedback: lo que salio vuelve a entrar; Freeze cierra la entrada
             pres[s] += now.presence * (x0 - pres[s]);
             pline[s].push (now.algorithm == algEarly && s == 1 ? pres[1] + earlySend * pres[0] : pres[s]);
         }
-        if (now.algorithm >= algEarly) { simple (outL, outR); after (outL, outR, heard); finish (outL, outR); return; }
+        if (now.algorithm >= algEarly) { simple (outL, outR); space (outL, outR); after (outL, outR, heard); finish (outL, outR); return; }
         const bool plate = now.algorithm == algPlate, gate = now.algorithm == algGate;
         float tank[2] { 0, 0 };
         if (gate)
@@ -137,6 +148,7 @@ public:
             feed[s] *= enter;
         }
 
+        if (! gate && color > 0) { const float m = 0.25f * color, a = feed[0], b = feed[1]; feed[0] = (1 - m) * a + m * b; feed[1] = (1 - m) * b + m * a; }
         // Lineas: 0 LA, 1 LB, 2 RA, 3 RB y, en Plate, 4 LC, 5 RC
         const int lines = gate ? 0 : plate ? 6 : 4;
         static constexpr int side[6] { 0, 0, 1, 1, 0, 1 }, dest[6] { 0, 3, 2, 1, 4, 5 };
@@ -148,7 +160,13 @@ public:
             for (int k = 0; k < 6; ++k) y += weight[k] * x (line[i], g0.out[i][k], g1.out[i][k]);
             tank[side[i]] += i == 1 && ! plate ? y * 1.0268f : y;
         }
-        for (int i = 0; i < lines; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
+        if (! hold) for (int i = 0; i < lines; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
+        else
+        {   // Infinite y Freeze: las vueltas no pierden nada, y unos difusores que se mueven evitan que suene a bucle. Si sube mucho, se frena un poco
+            tankEnv = std::max (std::max (std::abs (tank[0]), std::abs (tank[1])), tankEnv * 0.99998f);
+            const float trim = tankEnv > 0.35f ? 0.998f : 1.0f;
+            for (int i = 0; i < lines; ++i) { float y = x (line[i], g0.len[i], g1.len[i], 1); for (auto& a : loopAp[i]) y = a.run (y, 0.5f, 6); back[dest[i]] = -trim * y; }
+        }
 
         for (int k = 0; k < 3; ++k) spreadG[k] += 0.004f * (spreadTo[k] - spreadG[k]);      // muestra a muestra, para que no se oigan escalones
         float out[2];
@@ -170,7 +188,7 @@ public:
             }
             out[s] = (direct[s] + part[0]) * mute[0] * vol[0] + part[1] * mute[1] * vol[1];
         }
-        outL = out[0]; outR = out[1]; after (outL, outR, heard); finish (outL, outR);
+        outL = out[0]; outR = out[1]; space (outL, outR); after (outL, outR, heard); finish (outL, outR);
     }
 
     static void tapWeights (int algorithm, float seconds, float* w) { Tables::tapWeights (meanLength (algorithm), seconds, w); }
@@ -251,6 +269,47 @@ private:
         outL = out[0]; outR = out[1];
     }
 
+public:
+    // Energia que devuelve la reverb a un golpe en un lado (suma de los dos lados de salida), calculada sobre 96 frecuencias.
+    // Sirve para que el mismo Feedback suene parecido en todos los presets. Es una estimacion: no cuenta el Spread ni los cruces
+    double returned() const
+    {
+        const auto lev2 = [this] (int t) { double e = 0; for (int s = 0; s < 2; ++s) e += (double) target.tap[t][s].level * target.tap[t][s].level; return 0.5 * e; };
+        double direct = 0; for (int t : { er1, er2, crossEr, er3, er2nd }) direct += lev2 (t);
+        const double r2 = 0.5 * ((double) target.reverbLevel[0] * target.reverbLevel[0] + (double) target.reverbLevel[1] * target.reverbLevel[1]);
+        const int a = now.algorithm;
+        if (a == algDual) return 1.0;
+        if (a == algEarly) { double e = 0; for (int k = 0; k < g1.earlyCount[0]; ++k) e += (double) g1.earlyGain[0][k] * g1.earlyGain[0][k]; return r2 * (direct + e * lev2 (pre1)) + 0.5 * ((double) target.direct[0] * target.direct[0] + (double) target.direct[1] * target.direct[1]); }
+        if (a == algGate) { double e = 0; for (int i = 0; i < 3; ++i) for (int k = 0; k < g1.gateCount[i]; ++k) e += (double) g1.gateGain[i][k] * g1.gateGain[i][k]; return r2 * (direct + 0.5 * kGateGain * kGateGain * e * (lev2 (pre1) + lev2 (pre2))); }      // 0,5: ajustado con 4 presets
+        const bool plate = a == algPlate; const double feed = lev2 (pre1) + lev2 (pre2) + lev2 (crossPre) + (plate ? lev2 (pre2nd) + lev2 (crossPre2) : 0.0);
+        double w2 = 0; for (float w : weight) w2 += (double) w * w;
+        double sum = 0; constexpr int N = 96;
+        for (int b = 0; b < N; ++b)
+        {
+            const double om = 3.14159265358979 * (b + 0.5) / N; const std::complex<double> z1 = std::polar (1.0, -om);
+            auto pole = [&] (double h) { return h / (1.0 - (1 - h) * z1); };
+            const double pres = std::norm (pole (now.presence)), lp = std::norm (pole (high));
+            double tail = 0;
+            for (int i : { 0, 1, 4 })
+            {
+                if (i == 4 && ! plate) continue;
+                const double f = plate ? 1.0 : i == 1 ? (double) lbGain * lbGain : std::norm (((double) shelf[i].b0 + (double) shelf[i].b1 * z1) / (1.0 + (double) shelf[i].a1 * z1));
+                const double h = lp * f, loopG = std::min (0.9995, (double) fb[i] * fb[i] * h);
+                tail += w2 * h / (1 - loopG) * (i == 1 && ! plate ? 1.0268 * 1.0268 : 1.0);
+            }
+            sum += pres * r2 * (direct + feed * tail * (plate ? 0.85 : 1.7));      // ajustado con 40 presets: lo que cruzan LB y RB
+        }
+        return sum / N;
+    }
+
+private:
+    // COLOR y Feedback: el pegamento sobre todo lo que sale, y de ahi lo que vuelve a entrar
+    void space (float& l, float& r)
+    {
+        glue.run (l, r, color);
+        const float y[2] { l, r }; loop.capture (y, fbAmt, fbNorm);
+    }
+
     // Efecto y ecualizador de despues
     void after (float& l, float& r, const float* in)
     {
@@ -266,7 +325,7 @@ private:
         auto ramp = [] (float& m, bool off, float step) { m = off ? std::max (0.0f, m - step) : std::min (1.0f, m + step); };
         for (int i = 0; i < 2; ++i) vol[i] += 0.0015f * (target.volume[i] - vol[i]);                    // muestra a muestra, sin escalones
         ramp (mute[0], target.muteEarly, 1.0f / 400); ramp (mute[1], target.muteTail, 1.0f / 400);      // mutes: 10 ms
-        ramp (enter, false, 1.0f / 400);
+        ramp (enter, false, 1.0f / 400); ramp (inGate, hold && now.freeze, 1.0f / 400);
         ramp (duck, ducking, 1.0f / 200);                           // al cambiar de tipo, un fundido de 5 ms
     }
 
@@ -307,7 +366,7 @@ private:
                 for (auto& e : ap) for (auto& q : e) for (auto& c : q) for (auto& a : c) a.clear();
                 for (auto& q : in2) for (auto& a : q) a.clear();
                 for (int i = 0; i < 6; ++i) { lp[i] = back[i] = 0; shelf[i].z = 0; }
-                now.algorithm = target.algorithm; coefs(); enter = 0;      // lo que entra en lo recien vaciado, poco a poco
+                now.algorithm = target.algorithm; coefs(); enter = 0; clearSpace();      // lo que entra en lo recien vaciado, poco a poco
             }
             pending = false;
         }
@@ -317,6 +376,9 @@ private:
         bool c = go (now.time, target.time);
         c |= go (now.gate.release, target.gate.release); c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
+        c |= go (now.color, target.color); go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
+        if (now.infinite != target.infinite || now.freeze != target.freeze) { now.infinite = target.infinite; now.freeze = target.freeze; c = true; }
+        go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); color = now.color; loop.set (now.fbLowHz, now.fbHighHz);
         for (auto [n, t] : { std::pair<EqParams*, const EqParams*> { &now.eq[0], &target.eq[0] }, { &now.eq[1], &target.eq[1] }, { &now.preEq[0], &target.preEq[0] }, { &now.preEq[1], &target.preEq[1] } })
         {
             c |= go (n->bassHz, t->bassHz); c |= go (n->bassDb, t->bassDb); c |= go (n->midHz, t->midHz); c |= go (n->midDb, t->midDb);
@@ -332,8 +394,9 @@ private:
 
     void coefs()
     {
+        hold = hasHold (now);
         spreadGains (now, spreadTo);
-        if (now.algorithm >= algGate) { for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); } return; }
+        if (now.algorithm >= algGate) { for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); } fbNorm = now.algorithm == algGate ? (float) (0.78 / std::sqrt (std::max (0.05, returned()))) : now.algorithm == algEarly ? 0.88f : 0.6f; return; }
         tapWeights (now.algorithm, now.time, weight);
         // Lo que se pierde por vuelta no depende de Size: con Size menor las vueltas son mas cortas y la cola dura menos (medido)
         static constexpr double LL[numAlgorithms][6] { { 7129, 7219, 7393, 7283, 0, 0 }, { 2851, 2887, 2953, 2909, 0, 0 }, { 7129, 7219, 7393, 7283, 7369, 7151 }, {}, {}, {} };
@@ -352,7 +415,10 @@ private:
             const float z = shelf[i].z; shelf[i].lowShelf (0.725 * now.rotateBassHz, D); shelf[i].z = z;
         }
         lbGain = (float) std::pow (10.0, lbDb / 20);
-        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh));
+        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - 0.35f * now.color);    // COLOR: cada vuelta, algo mas oscura
+        // Al 100 %, la cola justo empieza a sostenerse (medido con 45 presets: el punto en que se sostiene cae hacia el 85 % del mando en todos los tipos)
+        fbNorm = (float) ((now.algorithm <= algPlate ? 0.56 : now.algorithm == algEarly ? 0.2 : 0.11) / std::sqrt (std::max (0.05, returned())));
+        if (hold) { for (int i = 0; i < 6; ++i) { fb[i] = 1; const float z = shelf[i].z; shelf[i].lowShelf (1000, 0); shelf[i].z = z; } lbGain = 1; high = 1; }
         for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); }
     }
 
@@ -364,7 +430,9 @@ private:
     First shelf[6];
     Eq pre[2], post[2];
     Fx fx[2];
-    bool pending = false, ducking = false;
+    bool pending = false, ducking = false, hold = false;
+    Glue glue; Feedback loop; ModAp loopAp[6][2];
+    float color = 0, fbAmt = 0, fbNorm = 1, inGate = 1, tankEnv = 0;
     MonoSlot slot[2];
     unsigned count = 0;
 };
