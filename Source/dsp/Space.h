@@ -27,7 +27,8 @@ struct ModAp
     }
 };
 
-// COLOR: el pegamento. Mezcla la salida con una version difuminada, mas oscura y con los lados mas juntos.
+// COLOR: el pegamento. Calibrado al maximo con una toma del Blackhole del usuario (21/12/2026): mismo brillo a 4 y 8 kHz a 0,1-0,5 s y a 1,5-3 s, y los lados igual de fuertes desde los 0,1 s.
+// Mezcla la salida con una version difuminada, mas oscura y con los lados mas juntos.
 // Al subirlo, los ecos dejan de oirse uno a uno. A 0 no hace nada
 struct Glue
 {
@@ -41,13 +42,13 @@ struct Glue
     void run (float& L, float& R, float c)
     {
         if (c <= 0) return;
-        const float m = 0.3f * c, in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = 1 - 0.4f * c;
-        const float A = std::cos (1.5707963f * c), B = std::sin (1.5707963f * c);
+        const float m = 0.5f * c, in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = 1 - 0.25f * c;
+        const float A = std::cos (1.335f * c), B = std::sin (1.335f * c);      // al maximo queda algo de lo nitido (0,85 del camino)
         float o[2];
         for (int s = 0; s < 2; ++s)
         {
             float y = in[s];
-            for (auto& q : ap[s]) y = q.run (y, 0.62f, 12 * c);
+            for (auto& q : ap[s]) y = q.run (y, 0.5f, 12 * c);
             lp[s] += a * (y - lp[s]); o[s] = lp[s];
         }
         L = A * L + B * o[0]; R = A * R + B * o[1];

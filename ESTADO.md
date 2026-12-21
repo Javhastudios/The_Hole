@@ -6,6 +6,13 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.10.1 (21/12/2026): COLOR calibrado con Blackhole
+Con la toma del usuario de su Blackhole (Mix 100, Gravity 86, Size 92, Predelay None, Low 1, High 0, Mod Depth 51 y Rate 36, Feedback 18, Resonance 0), comparada con «Cisterna» (11 s).
+- Blackhole: lados igual de fuertes desde el primer momento; brillo respecto a 1 kHz +3 dB a 4 kHz y +2 a 8 kHz entre 0,1 y 0,5 s, y −3 y −16 entre 1,5 y 3 s; ecos que se juntan poco a poco.
+- COLOR al máximo queda en +3/+0 y −4/−17, con los lados a −3 dB (0,1 s primeros) y 0 dB después. Antes oscurecía de más (−34 a 8 kHz) y fundía los ecos demasiado pronto.
+- Cambios: cruce de lados 0,5 (antes y en la cola), paso bajo más suave, difusores con g 0,5, al máximo queda un 15 % de lo nítido, cada vuelta se oscurece un 12 % (antes 35 %).
+- La toma sin modulación se grabó con Mix 18 (según su captura): no se ha usado.
+
 ## Versión 0.10.0 (21/12/2026): pestaña Color (COLOR, Feedback, Infinite y Freeze)
 Extras propios, en `Source/dsp/Space.h`. A 0 o apagados no tocan nada (comprobado: salida idéntica bit a bit). Los presets del hardware los ponen a 0.
 - **COLOR** (idea del usuario: de la claridad del hardware al empaste tipo Blackhole, "el pegamento"; en toda la reverb). Al subirlo: mezcla la salida con una versión pasada por

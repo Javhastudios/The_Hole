@@ -148,7 +148,7 @@ public:
             feed[s] *= enter;
         }
 
-        if (! gate && color > 0) { const float m = 0.25f * color, a = feed[0], b = feed[1]; feed[0] = (1 - m) * a + m * b; feed[1] = (1 - m) * b + m * a; }
+        if (! gate && color > 0) { const float m = 0.5f * color, a = feed[0], b = feed[1]; feed[0] = (1 - m) * a + m * b; feed[1] = (1 - m) * b + m * a; }
         // Lineas: 0 LA, 1 LB, 2 RA, 3 RB y, en Plate, 4 LC, 5 RC
         const int lines = gate ? 0 : plate ? 6 : 4;
         static constexpr int side[6] { 0, 0, 1, 1, 0, 1 }, dest[6] { 0, 3, 2, 1, 4, 5 };
@@ -415,7 +415,7 @@ private:
             const float z = shelf[i].z; shelf[i].lowShelf (0.725 * now.rotateBassHz, D); shelf[i].z = z;
         }
         lbGain = (float) std::pow (10.0, lbDb / 20);
-        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - 0.35f * now.color);    // COLOR: cada vuelta, algo mas oscura
+        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - 0.12f * now.color);    // COLOR: cada vuelta, algo mas oscura
         // Al 100 %, la cola justo empieza a sostenerse (medido con 45 presets: el punto en que se sostiene cae hacia el 85 % del mando en todos los tipos)
         fbNorm = (float) ((now.algorithm <= algPlate ? 0.56 : now.algorithm == algEarly ? 0.2 : 0.11) / std::sqrt (std::max (0.05, returned())));
         if (hold) { for (int i = 0; i < 6; ++i) { fb[i] = 1; const float z = shelf[i].z; shelf[i].lowShelf (1000, 0); shelf[i].z = z; } lbGain = 1; high = 1; }
