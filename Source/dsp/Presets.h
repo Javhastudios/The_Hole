@@ -147,6 +147,18 @@ inline const std::vector<HolePreset>& holePresets()
         p = spring (5, 3.5, -0.5); add (f, "Muelle oscuro", p);
         p = spring (4, 6.0, 0.1); add (f, "Muelle largo", p);
         p = spring (6, 2.7, -0.2); pre (p, eq (300, -6, 1000, 0, 1, 5000, -3)); p.feedback = 0.55f; p.fbLowHz = 220; p.fbHighHz = 3500; add (f, "Muelle dub", p);
+
+        // ───── Oscuros: un poco oscuros, sin que los graves duren mas que los medios (medidos: agudos de -2 a +2 dB frente a los medios;
+        //       los normales van de +2 a +6 y los muy oscuros, como Terciopelo, a -3/-4). Volumen igualado con los demas ─────
+        f = "Oscuros";
+        p = base (algHall, 2.8, 1.1, 1.1, 0.50, 0.72); bass (p, 400, 0); tap (p, pre1, 34, .70, 39, .70); tap (p, er2nd, 22, .40, 26, .40); post (p, eq (180, -2, 1000, 0, 1, 4500, -2)); level (p, 0.841); add (f, "Penumbra", p);
+        p = base (algPlate, 2.2, 1.0, 1.0, 0.48, 0.75); tap (p, pre1, 14, 1, 17, 1); post (p, eq (200, -2.5, 900, 2.5, 0.5, 5000, -1.5)); p.move = 0.15f; level (p, 0.944); add (f, "Lana", p);
+        p = base (algRoom, 1.3, 1.2, 1.0, 0.45, 0.70); tap (p, pre1, 9, .60, 11, .60); tap (p, er1, 13, .35, 16, .35); tap (p, er2, 27, .25, 31, .25); post (p, eq (200, -3, 1000, 0, 1, 4000, -2.5)); level (p, 0.871); add (f, "Bodega", p);
+        p = base (algHall, 1.8, 1.0, 1.0, 0.50, 0.75); tap (p, pre1, 20, .70, 24, .70); p.turbo = true; p.turboMs = 140; p.turboFb = 0.65f; p.turboAmt = 0.8f; post (p, eq (220, -3, 1000, 0, 1, 4500, -2)); level (p, 0.813); add (f, "Brasas", p);
+        p = base (algHall, 5.0, 1.3, 1.2, 0.55, 0.80); tap (p, pre1, 45, .60, 52, .60); p.shimmer = 0.35f; p.shimmerSemis = -12; p.feedback = 0.15f; p.fbLowHz = 400; p.fbHighHz = 3500; p.color = 0.4f; bass (p, 300, -0.6); post (p, eq (250, -4, 800, 2, 0.5, 5000, -1.5)); add (f, "Ceniza", p);
+        p = spring (4, 3.0, -0.6); p.turbo = true; p.turboMs = 90; p.turboFb = 0.5f; p.turboAmt = 0.7f; post (p, eq (250, -2, 1000, 0, 1, 4500, -2.5)); add (f, "Sótano", p);
+        p = base (algHall, 12, 1.4, 1.3, 0.70, 0.85); bass (p, 250, -0.2); tap (p, pre1, 70, .80, 82, .80); p.color = 0.7f; p.move = 0.7f; post (p, eq (250, -3.5, 800, 3, 0.5, 5000, 2)); level (p, 0.638); add (f, "Bruma nocturna", p);
+        p = base (algPlate, 4.0, 1.2, 1.1, 0.55, 0.78); tap (p, pre1, 22, 1, 26, 1); p.color = 0.5f; post (p, eq (200, -3, 800, 3, 0.5, 4000, 0.5)); level (p, 0.861); add (f, "Carbón", p);
         return v;
     }();
     return all;

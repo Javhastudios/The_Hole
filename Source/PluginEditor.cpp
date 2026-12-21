@@ -376,16 +376,18 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
     for (int s = 0; s < 6; ++s) pans[s < 4 ? s : s == 4 ? 4 : 7]->setBounds (1080, 586 + (s < 4 ? s + 1 : s == 4 ? 0 : 5) * 21, 50, 19);      // Entrada, la primera; Retraso, la ultima
     locks[0].setBounds (898, 590, 14, 14); locks[2].setBounds (969, 590, 14, 14); locks[1].setBounds (1133, 588, 14, 14);
-    preTab.setBounds (16, 588, 58, 26); postTab.setBounds (77, 588, 82, 26); colorTab.setBounds (162, 588, 64, 26); eqPage.setBounds (16, 618, 46, 26); fxPage.setBounds (65, 618, 72, 26);
-    eqBtn.setBounds (16, 648, 121, 26); eqLink.setBounds (16, 678, 58, 26); eqSide.setBounds (77, 678, 82, 26);
-    for (auto& c : fxType) c.setBounds (16, 648, 143, 28);
-    for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (232 + i * 93, 590, 93, 116);
-    fxPre.setBounds (236, 592, 650, 110); fxPost.setBounds (236, 592, 650, 110);
-    for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (230 + i * 76 + (i > 1 ? 12 : 0) + (i > 4 ? 12 : 0), 590, 76, 116);
-    infBtn.setBounds (794, 598, 90, 26); frzBtn.setBounds (794, 630, 90, 26);
-    invTab.setBounds (140, 618, 86, 26); turboTab.setBounds (140, 648, 86, 26); turboBtn.setBounds (244, 600, 150, 28);
-    for (int i = 0; i < turboKnobs.size(); ++i) turboKnobs[i]->setBounds (410 + i * 92, 590, 88, 116); invBtn.setBounds (244, 600, 150, 28);
-    for (int i = 0; i < invKnobs.size(); ++i) invKnobs[i]->setBounds (410 + i * 92, 590, 88, 116);
+    // Franja de abajo: a la izquierda, dos columnas de botones iguales; a la derecha, Color, Inversa y Turbo; en medio, lo de cada pestaña (de 190 a 790)
+    { const int a = 16, b = 100, w = 80, h = 26;
+      preTab.setBounds (a, 588, w, h); postTab.setBounds (b, 588, w, h); eqPage.setBounds (a, 618, w, h); fxPage.setBounds (b, 618, w, h);
+      eqBtn.setBounds (a, 648, b + w - a, h); for (auto& c : fxType) c.setBounds (a, 648, b + w - a, h);
+      eqLink.setBounds (a, 678, w, h); eqSide.setBounds (b, 678, w, h);
+      colorTab.setBounds (798, 588, 86, h); invTab.setBounds (798, 618, 86, h); turboTab.setBounds (798, 648, 86, h); }
+    for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (194 + i * 85, 590, 85, 116);
+    fxPre.setBounds (190, 592, 600, 110); fxPost.setBounds (190, 592, 600, 110);
+    for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (190 + i * 68 + (i > 1 ? 10 : 0) + (i > 4 ? 10 : 0), 590, 68, 116);
+    infBtn.setBounds (698, 598, 90, 26); frzBtn.setBounds (698, 630, 90, 26);
+    invBtn.setBounds (194, 600, 150, 28); for (int i = 0; i < invKnobs.size(); ++i) invKnobs[i]->setBounds (356 + i * 88, 590, 84, 116);
+    turboBtn.setBounds (194, 600, 150, 28); for (int i = 0; i < turboKnobs.size(); ++i) turboKnobs[i]->setBounds (352 + i * 84, 590, 82, 116);
     whisBtn.setBounds (640, 436, 122, 26);
     for (int i = 0; i < 2; ++i) out[i]->setBounds (900 + i * 68, 590, 68, 116);
     showStrip();
@@ -627,8 +629,8 @@ void HoleEditor::paintPanel (Graphics& g)
         g.setColour (theme::ink); g.setFont (theme::font (12.5f));
         g.drawFittedText (u8 ("Un delay limpio con mucho feedback delante de la reverb: cada repetición pasa una vez por ella, así que la cola dura lo que duren las repeticiones y no cambia de color.\n"
                               "Cantidad: el volumen de las repeticiones que entran en la reverb."),
-                          690, 594, 190, 112, Justification::topLeft, 9);
-        g.setColour (theme::mute); g.setFont (theme::font (11.5f)); g.drawText (shownTurbo, 244, 636, 160, 20, Justification::centredLeft);
+                          612, 594, 176, 112, Justification::topLeft, 10);
+        g.setColour (theme::mute); g.setFont (theme::font (11.5f)); g.drawText (shownTurbo, 194, 636, 160, 20, Justification::centredLeft);
     }
     if (showInv && ! showTurbo)
     {
@@ -637,16 +639,16 @@ void HoleEditor::paintPanel (Graphics& g)
         g.drawFittedText (u8 ("La reverb que haya puesta, dada la vuelta: crece antes del sonido y acaba justo en él. Vale con cualquier preset.\n"
                               "Para que pueda sonar antes, todo sale retrasado lo que dure la subida (y un poco más). El DAW lo compensa al mezclar; para tocar en directo no sirve.\n"
                               "Reverb normal: la de siempre, después del sonido, para envolverlo por los dos lados."),
-                          600, 594, 280, 112, Justification::topLeft, 8);
+                          540, 594, 248, 112, Justification::topLeft, 9);
         g.setColour (theme::mute); g.setFont (theme::font (11.5f));
-        g.drawText (lat > 0 ? u8 ("Retraso: ") + String (roundToInt (ms)) + " ms" : String (u8 ("Sin retraso")), 244, 636, 150, 20, Justification::centredLeft);
+        g.drawText (lat > 0 ? u8 ("Retraso: ") + String (roundToInt (ms)) + " ms" : String (u8 ("Sin retraso")), 194, 636, 150, 20, Justification::centredLeft);
     }
     if (showColor && ! showInv && ! showTurbo)
     {
         g.setColour (theme::mute); g.setFont (theme::font (12.0f));
         g.setFont (theme::font (11.0f));
-        g.drawFittedText (shownAlgo <= hole::algPlate || shownAlgo == hole::algSpring ? u8 ("Freeze: además, no entra nada nuevo") : u8 ("Solo en Hall, Room, Plate y Muelle"), 794, 664, 90, 40, Justification::topLeft, 3);
-        g.setColour (theme::line); g.fillRect (387, 598, 1, 100); g.fillRect (627, 598, 1, 100);
+        g.drawFittedText (shownAlgo <= hole::algPlate || shownAlgo == hole::algSpring ? u8 ("Freeze: además, no entra nada nuevo") : u8 ("Solo en Hall, Room, Plate y Muelle"), 698, 664, 90, 40, Justification::topLeft, 3);
+        g.setColour (theme::line); g.fillRect (331, 598, 1, 100); g.fillRect (545, 598, 1, 100);
     }
     if (shownAlgo == hole::algGate)
     {

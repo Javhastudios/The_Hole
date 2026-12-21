@@ -1,10 +1,20 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 21/12/2026 (0.15.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
+> Actualizado: 22/12/2026 (0.16.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+
+## Versión 0.16.0 (22/12/2026): ocho presets Oscuros y franja de abajo ordenada
+- **Familia nueva "Oscuros"** (petición del usuario: "unos cuantos que suenen un poco oscuros"): Penumbra (Hall), Lana (Plate con algo de Movimiento), Bodega (Room),
+  Brasas (Hall con Turbo de 140 ms), Ceniza (Hall con Shimmer una octava abajo y algo de Feedback), Sótano (Muelle con Turbo), Bruma nocturna (Hall gigante con COLOR y
+  Movimiento en la rayita) y Carbón (Plate con COLOR).
+  - Medidos, no de oído: agudos entre −2 y +2 dB frente a los medios (los presets normales van de +2 a +6; Terciopelo, Plancha oscura y Abismo, a −3/−4).
+    Los graves no duran más que los medios: como mucho 1,14 veces (los que sonaban espesos sin querer pasaban de 1,2).
+  - Volumen igualado con los demás, con un programa de bombo, caja y acordes ponderado como el oído (con esa medida los 50 de antes quedan a ±1,3 dB). Ceniza queda 0,7 dB por debajo.
+- **Franja de abajo** (petición del usuario: el botón Efecto se solapaba con Turbo). A la izquierda, dos columnas de botones iguales: Antes y Después; EQ y Efecto;
+  el botón del ecualizador o el selector de efecto; L = R y Lado L/R. A la derecha, en columna y del mismo tamaño: Color, Inversa y Turbo. Lo de cada pestaña, en medio.
 
 ## Versión 0.15.0 (21/12/2026): Turbo
 - **Turbo** (propio; truco del usuario, que lo hace con un delay y una reverb aparte). Pestaña nueva bajo Inversa. Un delay limpio con mucho feedback **delante de la reverb**, en todos los tipos:
