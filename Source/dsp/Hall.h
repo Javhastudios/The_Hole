@@ -391,7 +391,7 @@ private:
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
         c |= go (now.color, target.color); c |= go (now.move, target.move); move = now.move / kRef; go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
         if (now.infinite != target.infinite || now.freeze != target.freeze) { now.infinite = target.infinite; now.freeze = target.freeze; c = true; }
-        go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); go (shAmt, now.freeze && hasHold (now) ? 0.0f : target.shimmer); color = now.color / kRef; shSemis = target.shimmerSemis; loop.set (now.fbLowHz, now.fbHighHz);
+        go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); go (shAmt, now.freeze && hasHold (now) ? 0.0f : target.shimmer * target.shimmer); color = now.color / kRef; shSemis = target.shimmerSemis; loop.set (now.fbLowHz, now.fbHighHz);
         for (auto [n, t] : { std::pair<EqParams*, const EqParams*> { &now.eq[0], &target.eq[0] }, { &now.eq[1], &target.eq[1] }, { &now.preEq[0], &target.preEq[0] }, { &now.preEq[1], &target.preEq[1] } })
         {
             c |= go (n->bassHz, t->bassHz); c |= go (n->bassDb, t->bassDb); c |= go (n->midHz, t->midHz); c |= go (n->midDb, t->midDb);
@@ -445,7 +445,7 @@ private:
     bool pending = false, ducking = false, hold = false;
     Glue glue; Feedback loop; ModAp loopAp[6][2];
     static constexpr float kRef = 0.7f;      // COLOR y Movimiento al 70 % suenan como el Blackhole del usuario (con su modulacion)
-    float shAmt = 0, shSemis = 12;
+    float shAmt = 0, shSemis = 12;      // shAmt = Shimmer al cuadrado: fino abajo (se notaba cargado al 40-50 % con colas largas); al 100 %, igual
     float color = 0, move = 0, fbAmt = 0, fbNorm = 1, inGate = 1, tankEnv = 0, hh = 0;
     MonoSlot slot[2];
     unsigned count = 0;

@@ -196,3 +196,8 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 
 ## Pruebas
 `tests/engine_test.cpp` (ecos en su sitio, cruces, duración, extremos, chasquidos, SysEx), `tests/smoke.cpp` (plugin completo, ratón y capturas) y pluginval nivel 5, en cada subida.
+
+## 0.12.1
+
+- **Shimmer más suave en la mitad del recorrido.** Con colas largas se notaba cargado ya al 40-50 %. Ahora el mando sigue una curva: lo que antes daba el 20 % lo da hacia el 45 %, el 70 % se parece al antiguo 50 %, y el 100 % queda igual (se sostiene). Medido con Marea, Horizonte de sucesos y Planeta hueco.
+
