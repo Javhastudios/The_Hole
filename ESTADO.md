@@ -6,6 +6,15 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Versión 0.11.0 (21/12/2026): Movimiento aparte, e Infinite sin golpes
+- **Hallazgo** con una segunda toma del Blackhole del usuario, sin modulación y Mix 100: **lo oscuro viene de la modulación**. Sin ella, la cola dura lo mismo en todas las bandas (unos 16 s)
+  y es brillante (8 kHz +9 dB frente a 1 kHz a los 2 s); con Depth 51, 8 kHz dura 5 s y queda a −16 dB.
+- **COLOR** ya no oscurece: solo pegamento (difusores, lados juntos). **Movimiento** (nuevo): difusores que se mueven dentro de cada vuelta de la cola (de 6 a 24 palabras) y, con ellos,
+  menos agudos, como en Blackhole. COLOR y Movimiento al máximo: 4 kHz +4/−4 y 8 kHz +2/−18 (Blackhole con modulación: +3/−3 y +2/−16). A 0, nada.
+- **Infinite, arreglado (aviso del usuario):** al quitarlo, la cola vuelve a su duración en 1,5 s en vez de caer de golpe con tiempos cortos; al volver a ponerlo, ya no suena de golpe lo del Infinite anterior
+  (los difusores se vacían). Filtros y ganancia de cada vuelta pasan de forma gradual.
+- Pendiente de medir: Blackhole es menos denso que COLOR al máximo (sus ecos siguen sueltos a 1 s); se deja, porque el usuario quiere el "pegamento".
+
 ## Versión 0.10.1 (21/12/2026): COLOR calibrado con Blackhole
 Con la toma del usuario de su Blackhole (Mix 100, Gravity 86, Size 92, Predelay None, Low 1, High 0, Mod Depth 51 y Rate 36, Feedback 18, Resonance 0), comparada con «Cisterna» (11 s).
 - Blackhole: lados igual de fuertes desde el primer momento; brillo respecto a 1 kHz +3 dB a 4 kHz y +2 a 8 kHz entre 0,1 y 0,5 s, y −3 y −16 entre 1,5 y 3 s; ecos que se juntan poco a poco.

@@ -264,6 +264,12 @@ int main()
           for (int i = 0; i < 48000 * 10; ++i) { z = z * 1664525u + 1013904223u; a[(size_t) i] = 0.3f * (float) ((int) z) / 2147483648.0f; }
           for (int i = 0; i < n; i += 512) r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], std::min (512, n - i));
           const double e = energy (x, 48000, 18, 19); check (peak (x) < 3 && e > 1e-3 * 48000 * 0.0, "Infinite: no se dispara", peak (x)); check (e > 1e-2 * energy (x, 48000, 9, 10), "Infinite: sigue sonando al acabar", 10 * std::log10 (e / energy (x, 48000, 9, 10))); }
+        // Infinite con cola corta: al quitarlo no cae de golpe, y al volver no salta lo de antes
+        { auto q = h; q.time = 0.4f; Reverb r; r.prepare (48000); r.hall.setNow (q); auto on = q; on.infinite = true; const int n = 48000 * 10; V a ((size_t) n), x ((size_t) n), y ((size_t) n); a[0] = 0.5f;
+          for (int i = 0; i < n; i += 480) { if (i == 4800) r.hall.set (on); if (i == 48000 * 3) r.hall.set (q); if (i == 48000 * 8) r.hall.set (on); r.process (&a[(size_t) i], &a[(size_t) i], &x[(size_t) i], &y[(size_t) i], 480); }
+          const double e0 = energy (x, 48000, 2.8, 3.0), e1 = energy (x, 48000, 3.2, 3.4), e2 = energy (x, 48000, 8.0, 8.2);
+          check (e1 > 0.05 * e0, "Infinite: al quitarlo se apaga poco a poco", 10 * std::log10 (e1 / e0)); check (e2 < 1e-4 * e0, "Infinite: al volver no salta lo de antes", 10 * std::log10 (e2 / e0 + 1e-30)); }
+        { auto q = h; q.move = 0; V l, d; run (q, 2, l, d); V l2, d2; run (h, 2, l2, d2); check (l == l2, "Movimiento a 0: nada"); }
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
     }

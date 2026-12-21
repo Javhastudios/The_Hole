@@ -4,6 +4,9 @@
 #include "Fx.h"
 #include "Mono.h"
 #include "Space.h"
+#ifndef KDARK
+#define KDARK 0.02f
+#endif
 #include <array>
 #include <complex>
 
@@ -47,7 +50,8 @@ struct HallParams
     bool muteEarly = false, muteTail = false;     // no tocan los niveles
     float volume[2] { 1, 1 };   // de las reflexiones y de la cola, al lado de cada mute
     // Extras propios (Space.h). A 0 o apagados, el hardware tal cual
-    float color = 0;            // COLOR: de la claridad del hardware (0) al empaste (1)
+    float color = 0;            // COLOR: de la claridad del hardware (0) al empaste (1), sin oscurecer
+    float move = 0;             // Movimiento: la cola se mueve y, como en Blackhole, pierde agudos antes
     float feedback = 0, fbLowHz = 150, fbHighHz = 7000;   // lo que sale vuelve a entrar, con Graves y Brillo
     bool infinite = false, freeze = false;               // la cola no se apaga (Hall, Room y Plate); Freeze cierra ademas la entrada
 };
@@ -154,18 +158,24 @@ public:
         static constexpr int side[6] { 0, 0, 1, 1, 0, 1 }, dest[6] { 0, 3, 2, 1, 4, 5 };
         for (int i = 0; i < lines; ++i)
         {
-            lp[i] += high * (feed[side[i]] + back[i] - lp[i]);
-            line[i].push (plate ? lp[i] : i == 1 ? lp[i] * lbGain : shelf[i].run (lp[i]));      // LB no lleva el realce de graves; Plate, en ninguna
+            // Con Infinite (hh) las vueltas dejan de perder: filtros planos y ganancia 1, con paso gradual
+            lp[i] += (high + hh * (1 - high)) * (feed[side[i]] + back[i] - lp[i]);
+            line[i].push (plate ? lp[i] : i == 1 ? lp[i] * (lbGain + hh * (1 - lbGain)) : (hh > 0 ? (1 - hh) * shelf[i].run (lp[i]) + hh * lp[i] : shelf[i].run (lp[i])));      // LB no lleva el realce de graves; Plate, en ninguna
             float y = 0;
             for (int k = 0; k < 6; ++k) y += weight[k] * x (line[i], g0.out[i][k], g1.out[i][k]);
             tank[side[i]] += i == 1 && ! plate ? y * 1.0268f : y;
         }
-        if (! hold) for (int i = 0; i < lines; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
+        const float k = std::max (hh, move);       // difusores que se mueven dentro de cada vuelta: Movimiento, e Infinite para que no suene a bucle
+        if (k <= 0) for (int i = 0; i < lines; ++i) back[dest[i]] = -fb[i] * x (line[i], g0.len[i], g1.len[i], 1);
         else
-        {   // Infinite y Freeze: las vueltas no pierden nada, y unos difusores que se mueven evitan que suene a bucle. Si sube mucho, se frena un poco
+        {
             tankEnv = std::max (std::max (std::abs (tank[0]), std::abs (tank[1])), tankEnv * 0.99998f);
-            const float trim = tankEnv > 0.35f ? 0.998f : 1.0f;
-            for (int i = 0; i < lines; ++i) { float y = x (line[i], g0.len[i], g1.len[i], 1); for (auto& a : loopAp[i]) y = a.run (y, 0.5f, 6); back[dest[i]] = -trim * y; }
+            const float trim = tankEnv > 0.35f ? 0.998f : 1.0f, depth = 6 + 18 * move;      // si sube mucho, se frena un poco
+            for (int i = 0; i < lines; ++i)
+            {
+                const float y = x (line[i], g0.len[i], g1.len[i], 1); float a = y; for (auto& q : loopAp[i]) a = q.run (a, 0.5f, depth);
+                back[dest[i]] = -(fb[i] + hh * (trim - fb[i])) * ((1 - k) * y + k * a);
+            }
         }
 
         for (int k = 0; k < 3; ++k) spreadG[k] += 0.004f * (spreadTo[k] - spreadG[k]);      // muestra a muestra, para que no se oigan escalones
@@ -306,7 +316,7 @@ private:
     // COLOR y Feedback: el pegamento sobre todo lo que sale, y de ahi lo que vuelve a entrar
     void space (float& l, float& r)
     {
-        glue.run (l, r, color);
+        glue.run (l, r, color, move);
         const float y[2] { l, r }; loop.capture (y, fbAmt, fbNorm);
     }
 
@@ -326,6 +336,8 @@ private:
         for (int i = 0; i < 2; ++i) vol[i] += 0.0015f * (target.volume[i] - vol[i]);                    // muestra a muestra, sin escalones
         ramp (mute[0], target.muteEarly, 1.0f / 400); ramp (mute[1], target.muteTail, 1.0f / 400);      // mutes: 10 ms
         ramp (enter, false, 1.0f / 400); ramp (inGate, hold && now.freeze, 1.0f / 400);
+        // Infinite entra en 50 ms; al quitarlo, la cola vuelve a su duracion en 1,5 s (antes caia de golpe con tiempos cortos). Al entrar de cero, difusores limpios
+        if (hold) { if (hh <= 0 && move <= 0) for (auto& l : loopAp) for (auto& q : l) q.clear(); hh = std::min (1.0f, hh + 1.0f / 2000); } else hh = std::max (0.0f, hh - 1.0f / 60000);
         ramp (duck, ducking, 1.0f / 200);                           // al cambiar de tipo, un fundido de 5 ms
     }
 
@@ -376,7 +388,7 @@ private:
         bool c = go (now.time, target.time);
         c |= go (now.gate.release, target.gate.release); c |= go (now.presence, target.presence); c |= go (now.rotateHigh, target.rotateHigh);
         c |= go (now.rotateBassHz, target.rotateBassHz); c |= go (now.rotateBassDb, target.rotateBassDb);
-        c |= go (now.color, target.color); go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
+        c |= go (now.color, target.color); c |= go (now.move, target.move); move = now.move; go (now.fbLowHz, target.fbLowHz); go (now.fbHighHz, target.fbHighHz);
         if (now.infinite != target.infinite || now.freeze != target.freeze) { now.infinite = target.infinite; now.freeze = target.freeze; c = true; }
         go (fbAmt, now.freeze && hasHold (now) ? 0.0f : target.feedback); color = now.color; loop.set (now.fbLowHz, now.fbHighHz);
         for (auto [n, t] : { std::pair<EqParams*, const EqParams*> { &now.eq[0], &target.eq[0] }, { &now.eq[1], &target.eq[1] }, { &now.preEq[0], &target.preEq[0] }, { &now.preEq[1], &target.preEq[1] } })
@@ -415,10 +427,9 @@ private:
             const float z = shelf[i].z; shelf[i].lowShelf (0.725 * now.rotateBassHz, D); shelf[i].z = z;
         }
         lbGain = (float) std::pow (10.0, lbDb / 20);
-        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - 0.12f * now.color);    // COLOR: cada vuelta, algo mas oscura
+        high = now.rotateHigh * (1 - 0.07f * (1 - now.rotateHigh)) * (1 - KDARK * now.move);    // Movimiento: cada vuelta, algo mas oscura
         // Al 100 %, la cola justo empieza a sostenerse (medido con 45 presets: el punto en que se sostiene cae hacia el 85 % del mando en todos los tipos)
         fbNorm = (float) ((now.algorithm <= algPlate ? 0.56 : now.algorithm == algEarly ? 0.2 : 0.11) / std::sqrt (std::max (0.05, returned())));
-        if (hold) { for (int i = 0; i < 6; ++i) { fb[i] = 1; const float z = shelf[i].z; shelf[i].lowShelf (1000, 0); shelf[i].z = z; } lbGain = 1; high = 1; }
         for (int s = 0; s < 2; ++s) { pre[s].set (now.preEq[s]); post[s].set (now.eq[s]); }
     }
 
@@ -432,7 +443,7 @@ private:
     Fx fx[2];
     bool pending = false, ducking = false, hold = false;
     Glue glue; Feedback loop; ModAp loopAp[6][2];
-    float color = 0, fbAmt = 0, fbNorm = 1, inGate = 1, tankEnv = 0;
+    float color = 0, move = 0, fbAmt = 0, fbNorm = 1, inGate = 1, tankEnv = 0, hh = 0;
     MonoSlot slot[2];
     unsigned count = 0;
 };

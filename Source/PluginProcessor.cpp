@@ -95,6 +95,7 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
     }
     // Extras propios (Color): a 0 o apagados, el hardware tal cual
     add ("color", "Color", lin (0, 100, 0.1f), 0, pct);
+    add ("move", "Movimiento", lin (0, 100, 0.1f), 0, pct);
     add ("fb", "Feedback", lin (0, 100, 0.1f), 0, pct);
     add ("fblow", "Feedback Graves", logR (20, 1000, 1), 150, hzT, hzF);
     add ("fbhigh", "Feedback Brillo", logR (1000, 18000, 1), 7000, hzT, hzF);
@@ -177,7 +178,7 @@ HoleProcessor::HoleProcessor()
     for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
     gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet"); volE = g ("vole"); volT = g ("volt");
     for (int s = 0; s < 2; ++s) { const String e = s ? "r" : "l"; const auto k = (size_t) s; panV[k] = g ("pan" + e); dirV[k] = g ("dir" + e); sndV[k] = g ("snd" + e); out1V[k] = g ("out" + e); }
-    erSend = g ("ersend"); colorP = g ("color"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
+    erSend = g ("ersend"); colorP = g ("color"); moveP = g ("move"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
     jassert (numAll <= all.size());
     mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain"); delayP = apvts.getRawParameterValue ("delay");
@@ -213,7 +214,7 @@ hole::HallParams HoleProcessor::current() const
         for (int k = 0; k < hole::kEarly; ++k) p.early[k][s] = { (int) eco (0, k, (int) s, false), eco (0, k, (int) s, true) };
     }
     p.earlySend = *erSend * 0.01f; p.delayMs = delayP->load();
-    p.color = *colorP * 0.01f; p.feedback = *fbP * 0.01f; p.fbLowHz = *fbLowP; p.fbHighHz = *fbHighP; p.infinite = *infP > 0.5f; p.freeze = *frzP > 0.5f;
+    p.color = *colorP * 0.01f; p.move = *moveP * 0.01f; p.feedback = *fbP * 0.01f; p.fbLowHz = *fbLowP; p.fbHighHz = *fbHighP; p.infinite = *infP > 0.5f; p.freeze = *frzP > 0.5f;
     if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
     p.muteEarly = *muteE > 0.5f; p.muteTail = *muteT > 0.5f;
     p.volume[0] = Decibels::decibelsToGain (volE->load(), -59.95f); p.volume[1] = Decibels::decibelsToGain (volT->load(), -59.95f);
@@ -286,7 +287,7 @@ void HoleProcessor::applyPreset (const Preset& q)
     setParam ("revl", p.reverbLevel[0] * 100); setParam ("revr", p.reverbLevel[1] * 100); setParam ("time", p.time); setParam ("scale", p.timeScale * 100);
     setParam ("presence", p.presence); setParam ("high", p.rotateHigh); setParam ("basshz", p.rotateBassHz); setParam ("bassdb", p.rotateBassDb); setParam ("spread", p.spread); setParam ("size", p.size);
     setParam ("algo", (float) p.algorithm); setParam ("delay", p.delayMs);
-    setParam ("color", p.color * 100); setParam ("fb", p.feedback * 100); setParam ("fblow", p.fbLowHz); setParam ("fbhigh", p.fbHighHz); setParam ("infinite", p.infinite ? 1.0f : 0.0f); setParam ("freeze", p.freeze ? 1.0f : 0.0f);
+    setParam ("color", p.color * 100); setParam ("move", p.move * 100); setParam ("fb", p.feedback * 100); setParam ("fblow", p.fbLowHz); setParam ("fbhigh", p.fbHighHz); setParam ("infinite", p.infinite ? 1.0f : 0.0f); setParam ("freeze", p.freeze ? 1.0f : 0.0f);
     // Los presets de dentro del plugin y los del hardware: sin mutes, volumenes a 0 dB y Mezcla, Entrada y Salida de partida, salvo las que tengan el candado cerrado
     const float start[3] { 100, 0, 0 }; for (int k = 0; k < 3; ++k) if (! locked (k)) setParam (lockId (k), start[k]);
     for (auto* id : { "mutee", "mutet", "vole", "volt" }) setParam (id, 0);

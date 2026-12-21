@@ -127,7 +127,7 @@ int main (int argc, char** argv)
     {   // Color: COLOR, Feedback, Infinite y Freeze
         auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
         p.applyPreset (p.own[9]); click ("tabcolor"); auto* kc = find (*ed, "color"); check (kc && kc->isShowing() && ! find (*ed, "eqbh")->isShowing(), "la pestana Color se abre");
-        set ("color", 60); set ("fb", 50); click ("infinitebtn"); wait (300); shot (*ed, out.getChildFile ("20-color.png"));
+        set ("color", 60); set ("move", 40); set ("fb", 50); click ("infinitebtn"); wait (300); shot (*ed, out.getChildFile ("20-color.png"));
         const auto c = p.current(); check (std::abs (c.color - 0.6f) < 0.001f && std::abs (c.feedback - 0.5f) < 0.001f && c.infinite, "Color: los mandos llegan al motor");
         p.prepareToPlay (48000, 512); const float r1 = render (p, 1); check (std::isfinite (r1) && r1 > 0.001f, "Color: suena " + String (r1, 3));
         p.applyPreset (p.factory[0]); const auto d = p.current(); check (d.color == 0 && d.feedback == 0 && ! d.infinite && ! d.freeze, "los presets del hardware los dejan a 0");

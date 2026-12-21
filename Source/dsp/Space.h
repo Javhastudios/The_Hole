@@ -2,6 +2,9 @@
 // Extras propios de The Hole (el hardware no los tiene): COLOR, Feedback, Infinite y Freeze.
 // A 0, o apagados, no tocan nada: los presets del hardware suenan igual. Todo a 40 kHz.
 #include "Blocks.h"
+#ifndef KGLP
+#define KGLP 0.1f
+#endif
 
 namespace hole
 {
@@ -39,16 +42,16 @@ struct Glue
         for (int s = 0; s < 2; ++s) for (int k = 0; k < 4; ++k) ap[s][k].make (D[s][k], 0.43f + 0.17f * (float) k + 0.06f * (float) s, 0.25f * (float) k + 0.5f * (float) s);
     }
     void clear() { for (auto& s : ap) for (auto& a : s) a.clear(); lp[0] = lp[1] = 0; }
-    void run (float& L, float& R, float c)
+    void run (float& L, float& R, float c, float mv)
     {
         if (c <= 0) return;
-        const float m = 0.5f * c, in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = 1 - 0.25f * c;
+        const float m = 0.5f * c, in[2] { (1 - m) * L + m * R, (1 - m) * R + m * L }, a = 1 - KGLP * mv;
         const float A = std::cos (1.335f * c), B = std::sin (1.335f * c);      // al maximo queda algo de lo nitido (0,85 del camino)
         float o[2];
         for (int s = 0; s < 2; ++s)
         {
             float y = in[s];
-            for (auto& q : ap[s]) y = q.run (y, 0.5f, 12 * c);
+            for (auto& q : ap[s]) y = q.run (y, 0.5f, 2 + 10 * mv);
             lp[s] += a * (y - lp[s]); o[s] = lp[s];
         }
         L = A * L + B * o[0]; R = A * R + B * o[1];

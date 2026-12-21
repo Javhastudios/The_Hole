@@ -269,7 +269,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
         for (int q = 0; q < 4; ++q) panel.addChildComponent (eq[q].add (new Knob (proc, (q < 2 ? "eq" : "pre") + String (k.first).substring (2) + (q & 1 ? "r" : ""), k.second)));
     panel.addChildComponent (fxPre); panel.addChildComponent (fxPost);
     for (int q = 0; q < 2; ++q) { auto& c = fxType[q]; c.addItemList (HoleProcessor::fxNames(), 1); c.setName (q ? "xbtype" : "xatype"); c.setTitle (q ? u8 ("Efecto de después") : String ("Efecto de antes")); panel.addChildComponent (c); fxAtt[q] = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, c.getName(), c); }
-    for (auto& k : { std::pair<const char*, const char*> { "color", "COLOR" }, { "fb", "Feedback" }, { "fblow", "Graves" }, { "fbhigh", "Brillo" } }) panel.addChildComponent (extra.add (new Knob (proc, k.first, k.second)));
+    for (auto& k : { std::pair<const char*, const char*> { "color", "COLOR" }, { "move", "Movimiento" }, { "fb", "Feedback" }, { "fblow", "Graves" }, { "fbhigh", "Brillo" } }) panel.addChildComponent (extra.add (new Knob (proc, k.first, k.second)));
     for (auto* b : { &infBtn, &frzBtn }) { b->colour = theme::accSoft; panel.addChildComponent (b); }
     infBtn.setName ("infinitebtn"); frzBtn.setName ("freezebtn"); colorTab.setName ("tabcolor");
     infBtn.onClick = [this] { flip ("infinite"); }; frzBtn.onClick = [this] { flip ("freeze"); };
@@ -368,8 +368,8 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     for (auto& c : fxType) c.setBounds (16, 648, 143, 28);
     for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (232 + i * 93, 590, 93, 116);
     fxPre.setBounds (236, 592, 650, 110); fxPost.setBounds (236, 592, 650, 110);
-    for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (236 + i * 100 + (i ? 22 : 0), 590, 96, 116);
-    infBtn.setBounds (670, 600, 100, 26); frzBtn.setBounds (776, 600, 100, 26);
+    for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (232 + i * 88 + (i > 1 ? 14 : 0), 590, 88, 116);
+    infBtn.setBounds (700, 600, 90, 26); frzBtn.setBounds (794, 600, 90, 26);
     for (int i = 0; i < 2; ++i) out[i]->setBounds (900 + i * 68, 590, 68, 116);
     showStrip();
 
@@ -548,7 +548,7 @@ void HoleEditor::timerCallback()
     for (int v = 0; v < 3; ++v) { const bool r = proc.apvts.getRawParameterValue (HoleProcessor::gateId (v, 'd'))->load() > 0.5f; gateDir[v]->setOn (r); gateDir[v]->setButtonText (r ? u8 ("Al revés") : String ("Normal")); }
     preTab.setOn (showPre && ! showColor); postTab.setOn (! showPre && ! showColor); colorTab.setOn (showColor);
     infBtn.setOn (raw ("infinite")); frzBtn.setOn (raw ("freeze"));
-    colorTab.dot = true; colorTab.dotOn = proc.apvts.getRawParameterValue ("color")->load() > 0 || proc.apvts.getRawParameterValue ("fb")->load() > 0 || raw ("infinite") || raw ("freeze");
+    colorTab.dot = true; colorTab.dotOn = proc.apvts.getRawParameterValue ("color")->load() > 0 || proc.apvts.getRawParameterValue ("move")->load() > 0 || proc.apvts.getRawParameterValue ("fb")->load() > 0 || raw ("infinite") || raw ("freeze");
     { const bool tail = shownAlgo <= hole::algPlate; infBtn.setAlpha (tail ? 1.0f : 0.4f); frzBtn.setAlpha (tail ? 1.0f : 0.4f); }
     const bool fx0 = proc.apvts.getRawParameterValue ("xatype")->load() > 0.5f, fx1 = proc.apvts.getRawParameterValue ("xbtype")->load() > 0.5f;
     for (auto* b : { &preTab, &postTab, &eqPage, &fxPage }) b->dot = true;       // el punto avisa de lo que esta encendido
@@ -582,9 +582,9 @@ void HoleEditor::paintPanel (Graphics& g)
     if (showColor)
     {
         g.setColour (theme::mute); g.setFont (theme::font (12.0f));
-        g.drawFittedText (u8 ("COLOR: de la claridad del hardware (0) al empaste. Feedback: lo que sale vuelve a entrar; Graves y Brillo lo filtran en cada vuelta."), 670, 636, 212, 44, Justification::topLeft, 3);
-        g.drawFittedText (shownAlgo <= hole::algPlate ? u8 ("Infinite: la cola no se apaga. Freeze: además, no entra nada nuevo.") : u8 ("Infinite y Freeze: solo en Hall, Room y Plate."), 670, 682, 212, 26, Justification::topLeft, 2);
-        g.setColour (theme::line); g.fillRect (345, 598, 1, 100);
+        g.drawFittedText (u8 ("COLOR: pegamento, sin oscurecer. Movimiento: la cola se mueve y pierde agudos. Feedback: lo que sale vuelve a entrar."), 700, 636, 184, 44, Justification::topLeft, 3);
+        g.drawFittedText (shownAlgo <= hole::algPlate ? u8 ("Infinite: la cola no se apaga. Freeze: además, no entra nada nuevo.") : u8 ("Infinite y Freeze: solo en Hall, Room y Plate."), 700, 682, 184, 26, Justification::topLeft, 2);
+        g.setColour (theme::line); g.fillRect (414, 598, 1, 100);
     }
     if (shownAlgo == hole::algGate)
     {
