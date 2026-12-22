@@ -308,6 +308,25 @@ int main()
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
     }
+    {   // M/S a la salida y Ancho
+        auto go = [] (HallParams q, V& l, V& r) { Reverb rv; rv.prepare (48000); rv.hall.setNow (q); const int n = 48000 * 2; V a ((size_t) n); a[0] = 1; l.assign ((size_t) n, 0); r = l;
+            for (int i = 0; i < n; i += 512) rv.process (&a[(size_t) i], &a[(size_t) i], &l[(size_t) i], &r[(size_t) i], std::min (512, n - i)); };
+        auto side = [] (const V& l, const V& r) { double e = 0; for (size_t i = 0; i < l.size(); ++i) e += 0.25 * (l[i] - r[i]) * (l[i] - r[i]); return e; };
+        auto mid = [] (const V& l, const V& r) { double e = 0; for (size_t i = 0; i < l.size(); ++i) e += 0.25 * (l[i] + r[i]) * (l[i] + r[i]); return e; };
+        auto p = factoryHalls()[1].p; p.eq[0].on = p.eq[1].on = false; V l0, r0; go (p, l0, r0);
+        auto q = p; q.width = 0; V l1, r1; go (q, l1, r1); check (side (l1, r1) < 1e-9 * side (l0, r0), "Ancho 0: mono", side (l1, r1));
+        q.width = 2; go (q, l1, r1); check (std::abs (side (l1, r1) / side (l0, r0) - 4) < 0.05 && std::abs (mid (l1, r1) / mid (l0, r0) - 1) < 1e-4, "Ancho 200 %: los lados el doble, el centro igual", side (l1, r1) / side (l0, r0));
+        q = p; q.eqMs = true; q.eq[0] = q.eq[1] = { true, 500, 0, 1000, 0, 1.414f, 4000, 0 }; q.eq[1].bassDb = -12; V l2, r2; go (q, l2, r2);
+        check (std::abs (mid (l2, r2) / mid (l0, r0) - 1) < 0.01 && side (l2, r2) < 0.9 * side (l0, r0), "EQ en M/S: los graves bajan solo en los lados", side (l2, r2) / side (l0, r0));
+    }
+    {   // Difuminar: la subida de la Inversa, sin ecos sueltos y con la misma energia
+        auto p = factoryHalls()[0].p; double e[2], k[2];
+        for (int b = 0; b < 2; ++b) { Reverser r; r.offer (buildReverse (p, 2, b == 1)); r.adopt(); const int n = 120000; V L ((size_t) n);
+            for (int t = 0; t < n; ++t) { float a, c; r.process (t == 0 ? 1.f : 0.f, 0, a, c); L[(size_t) t] = a; }
+            const int end = r.latency(); double m2 = 0, m4 = 0, en = 0; for (int i = end - 12000; i < end - 4000; ++i) { const double v = L[(size_t) i]; m2 += v * v; m4 += v * v * v * v; } for (float v : L) en += v * v;
+            m2 /= 8000; m4 /= 8000; k[b] = m4 / (m2 * m2); e[b] = en; }
+        check (k[1] < 6 && k[0] > 20, "Difuminar: la subida es una nube (curtosis)", k[1]); check (std::abs (e[1] / e[0] - 1) < 0.02, "Difuminar: misma energia", e[1] / e[0]);
+    }
     {   // Turbo: apagado no toca nada; encendido, la cola dura lo que duren las repeticiones
         auto go = [] (HallParams q, double sec, V& x, float amp = 1, bool noise = false) { Reverb r; r.prepare (48000); r.hall.setNow (q); const int n = (int) (48000 * sec); V a ((size_t) n), y ((size_t) n); x.assign ((size_t) n, 0); unsigned z = 3;
             if (noise) for (auto& v : a) { z = z * 1664525u + 1013904223u; v = amp * (float) ((int) z) / 2147483648.0f; } else a[0] = amp;

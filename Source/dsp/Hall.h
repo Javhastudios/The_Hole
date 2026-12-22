@@ -58,6 +58,8 @@ struct HallParams
     float shimmer = 0, shimmerSemis = 12;                // Shimmer: otra vuelta, aparte del Feedback, que sube (o baja) de tono cada vez
     SpringParams spring;                                 // Muelle: Empuje, Duracion y Brillo
     bool turbo = false; float turboMs = 50, turboFb = 0.9f, turboAmt = 1;     // Turbo: delay con feedback delante de la reverb (propio)
+    bool eqMs = false;          // el ecualizador de despues trabaja en Medio (eq[0]) y Lados (eq[1]) en vez de L y R (propio)
+    float width = 1;            // Ancho de la reverb: 0 mono, 1 tal cual, 2 el doble de lados (propio)
 };
 
 struct Eq
@@ -99,7 +101,7 @@ public:
     void clearSpace() { turbo.clear(); spring.clear(); glue.clear(); loop.clear(); for (auto& l : loopAp) for (auto& a : l) a.clear(); tankEnv = 0; }
 
     // Aplica los ajustes de golpe (al empezar)
-    void setNow (const HallParams& p) { target = p; now = p; spring.set (p.spring); geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; turbo.setNow (p.turbo, p.turboMs); }
+    void setNow (const HallParams& p) { target = p; now = p; spring.set (p.spring); geometry (g1, p); g0 = g1; fade = 1; pending = false; levels (1); coefs(); for (int k = 0; k < 3; ++k) spreadG[k] = spreadTo[k]; mute[0] = p.muteEarly ? 0.0f : 1.0f; mute[1] = p.muteTail ? 0.0f : 1.0f; for (int i = 0; i < 2; ++i) vol[i] = p.volume[i]; duck = enter = 1; ducking = false; for (int i = 0; i < 2; ++i) { slot[i].setNow (p.dual.slot[i]); fx[i].setNow (p.fx[i]); } inGate = hasHold (p) && p.freeze ? 0.0f : 1.0f; turbo.setNow (p.turbo, p.turboMs); widthNow = std::clamp (p.width, 0.0f, 2.0f); msNow = p.eqMs; }
     static bool hasHold (const HallParams& p) { return (p.infinite || p.freeze) && (p.algorithm <= algPlate || p.algorithm == algSpring); }
     // Aplica los ajustes sin chasquidos: tiempos con un fundido, lo demas suavizado
     void set (const HallParams& p) { target = p; pending = true; for (int i = 0; i < 2; ++i) { slot[i].set (p.dual.slot[i]); fx[i].set (p.fx[i]); } }
@@ -339,7 +341,18 @@ private:
     void after (float& l, float& r, const float* in)
     {
         float y[2] { l * outLev[0], r * outLev[1] }; fx[1].process (y, in);
-        for (int s = 0; s < 2; ++s) if (now.eq[s].on) y[s] = post[s].run (y[s]);
+        if (msNow != target.eqMs) { msNow = target.eqMs; post[0].clear(); post[1].clear(); }
+        if (msNow)
+        {
+            float m = 0.5f * (y[0] + y[1]), d = 0.5f * (y[0] - y[1]);
+            if (now.eq[0].on) m = post[0].run (m);
+            if (now.eq[1].on) d = post[1].run (d);
+            y[0] = m + d; y[1] = m - d;
+        }
+        else for (int s = 0; s < 2; ++s) if (now.eq[s].on) y[s] = post[s].run (y[s]);
+        // Ancho: los lados (lo que es distinto entre L y R) mas o menos fuertes
+        { const float w = std::clamp (target.width, 0.0f, 2.0f); widthNow += 0.001f * (w - widthNow); if (std::abs (w - widthNow) < 1e-5f) widthNow = w; }
+        if (widthNow != 1.0f) { const float m = 0.5f * (y[0] + y[1]), d = 0.5f * (y[0] - y[1]) * widthNow; y[0] = m + d; y[1] = m - d; }
         l = y[0]; r = y[1];
     }
 
@@ -466,7 +479,7 @@ private:
     HallParams target, now;
     float lev[numTaps][2] {}, rev[2] { 1, 1 }, weight[6] {}, fb[6] {}, lp[6] {}, back[6] {}, pres[2] {}, fade = 1, lbGain = 1, high = 1, mute[2] { 1, 1 }, vol[2] { 1, 1 }, centerLev[2] {}, directLev[2] {}, pan[2] {}, send[2] {}, out1[2] {}, outLev[2] { 1, 1 }, earlySend = 0, duck = 1, enter = 1, spreadG[3] {}, spreadTo[3] {};
     First shelf[6];
-    Eq pre[2], post[2];
+    Eq pre[2], post[2]; bool msNow = false; float widthNow = 1;
     Fx fx[2];
     bool pending = false, ducking = false, hold = false;
     Glue glue; Feedback loop; ModAp loopAp[6][2];

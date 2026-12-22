@@ -111,7 +111,7 @@ private:
     std::array<std::atomic<float>*, 2> slotType {}, panV {}, dirV {}, sndV {}, out1V {}, outV {}, fxType {}, eqOnV {}, eqLink {};
     std::array<std::array<std::atomic<float>*, hole::numFxFields>, 2> fxV {};
     std::array<std::array<std::atomic<float>*, 14>, 2> eqV {};          // despues y antes: siete mandos de L (o de los dos) y siete de R
-    std::atomic<float>* turboP, *turboTP, *turboFbP, *turboAmtP, *invP, *invTimeP, *invNormP, *sWhisP, *erSend, *sDriveP, *sTimeP, *sToneP, *colorP, *moveP, *shimP, *shimStP, *fbP, *fbLowP, *fbHighP, *infP, *frzP;
+    std::atomic<float>* eqMsP, *widthP, *turboP, *turboTP, *turboFbP, *turboAmtP, *invP, *invBlurP, *invTimeP, *invNormP, *sWhisP, *erSend, *sDriveP, *sTimeP, *sToneP, *colorP, *moveP, *shimP, *shimStP, *fbP, *fbLowP, *fbHighP, *infP, *frzP;
     std::array<std::atomic<float>*, hole::numTaps * 4> taps {};
     std::array<std::atomic<float>*, 12> gateV {};       // por voz (L, R, centro): tiempo, forma, direccion, envolvente
     std::atomic<float>*gOutL, *gOutR, *gRel, *muteE, *muteT, *volE, *volT;

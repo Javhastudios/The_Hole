@@ -26,7 +26,7 @@ int main (int argc, char** argv)
     ScopedJuceInitialiser_GUI gui; const File out = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "smoke-out"); out.createDirectory();
     HoleProcessor p; p.setPlayConfigDetails (2, 2, 48000, 512); p.prepareToPlay (48000, 512);
     const File sandbox = out.getChildFile ("mis-presets"); sandbox.deleteRecursively(); HoleProcessor::userFolder() = sandbox;       // sin tocar los del usuario
-    check (p.own.size() == 64, "64 presets propios"); for (auto& f : p.own) { p.applyPreset (f); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.02f && g < 4)) check (false, f.name + ": " + String (g, 3)); }
+    check (p.own.size() == 68, "68 presets propios"); for (auto& f : p.own) { p.applyPreset (f); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.02f && g < 4)) check (false, f.name + ": " + String (g, 3)); }
     for (auto& f : p.factory) { p.applyPreset (f); p.prepareToPlay (48000, 512); double l; const float g = render (p, 3, &l); check (g > 0.01f && g < 16, f.name + ": suena, pico " + String (g, 3)); check (l < 0.9, f.name + ": se apaga"); }
     auto set = [&] (const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
     set ("mix", 0); p.prepareToPlay (48000, 512);
@@ -142,6 +142,20 @@ int main (int argc, char** argv)
         auto* wb = dynamic_cast<Button*> (find (*ed, "swhisbtn")); check (wb && wb->isShowing() && ! p.current().spring.whistle, "Muelle: Silbidos, apagados de salida");
         if (wb) wb->triggerClick(); wait (250); check (p.current().spring.whistle, "Muelle: Silbidos se encienden"); shot (*ed, out.getChildFile ("22-silbidos.png"));
         set ("sdrive", 4);
+    }
+    {   // M/S a la salida y Ancho; Difuminar en la Inversa
+        auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
+        p.applyPreset (p.factory[1]); click ("tabpost"); click ("pageeq");
+        auto* mb = dynamic_cast<Button*> (find (*ed, "msbtn")); auto* wk = find (*ed, "width");
+        check (mb && mb->isShowing() && wk && wk->isShowing(), "EQ de despues: botones L/R-M/S y Ancho a la vista");
+        click ("msbtn"); check (p.current().eqMs && mb->getButtonText() == "M / S", "EQ en M/S"); set ("width", 150); wait (150); check (std::abs (p.current().width - 1.5f) < 1e-3f, "Ancho llega al motor");
+        shot (*ed, out.getChildFile ("25-ms.png"));
+        click ("tabpre"); check (! mb->isShowing() && ! wk->isShowing(), "en el EQ de antes no hay M/S");
+        click ("msbtn"); click ("tabpost"); click ("msbtn"); set ("width", 100);
+        click ("tabinv"); auto* bb = dynamic_cast<Button*> (find (*ed, "blurbtn")); check (bb && bb->isShowing(), "Inversa: boton Difuminar"); click ("blurbtn");
+        check (p.apvts.getRawParameterValue ("invblur")->load() > 0.5f, "Difuminar se enciende"); click ("blurbtn"); click ("tabpost");
+        size_t t = 0; while (t < p.own.size() && p.own[t].family != "Tadeo") ++t; check (t + 4 == p.own.size(), "familia Tadeo con 4");
+        if (t < p.own.size()) { p.applyPreset (p.own[t + 2]); check (p.own[t + 2].name == juce::String::fromUTF8 ("Tensi\xc3\xb3n") && std::abs (p.apvts.getRawParameterValue ("vole")->load() + 12.4f) < 0.1f, "Tension trae las reflexiones a -12,4 dB"); }
     }
     {   // Turbo: delay con feedback delante de la reverb
         auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };

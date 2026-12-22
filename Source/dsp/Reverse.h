@@ -63,7 +63,25 @@ struct ReverseSet
 inline int swellSamples (float seconds) { return (int) std::lround (std::clamp (seconds, kRevMin, kRevMax) * 40000.0f); }
 
 // Graba la reverb con un golpe en cada lado, le da la vuelta y la trocea. Pesado: fuera del hilo del audio
-inline std::unique_ptr<ReverseSet> buildReverse (HallParams p, float seconds)
+// Difuminar: la respuesta pasa por una cadena de pasa-todos (cada lado la suya) antes de darle la vuelta. No cambia el color ni la energia,
+// pero cada eco suelto se convierte en muchos pegados: la subida es una nube, sin copias del sonido que se distingan
+struct Blur
+{
+    static constexpr int kN = 8;
+    static constexpr int kD[2][kN] { { 151, 263, 457, 719, 1063, 1559, 2111, 2909 }, { 167, 281, 443, 743, 1097, 1601, 2153, 2861 } };
+    static void run (std::vector<float>& x, int side)
+    {
+        constexpr float g = 0.62f;
+        for (int k = 0; k < kN; ++k)
+        {
+            const int d = kD[side][k]; std::vector<float> y (x.size());
+            for (size_t n = 0; n < x.size(); ++n) { const float xd = n >= (size_t) d ? x[n - (size_t) d] : 0.0f, yd = n >= (size_t) d ? y[n - (size_t) d] : 0.0f; y[n] = -g * x[n] + xd + g * yd; }
+            x.swap (y);
+        }
+    }
+};
+
+inline std::unique_ptr<ReverseSet> buildReverse (HallParams p, float seconds, bool blur = false)
 {
     p.freeze = false;                                  // Freeze cierra la entrada: no contestaria nada
     p.fx[0].type = p.fx[1].type = fxNone;              // los efectos de antes y de despues no son lineales (gate, autopan): se quedan fuera
@@ -78,12 +96,14 @@ inline std::unique_ptr<ReverseSet> buildReverse (HallParams p, float seconds)
     {
         hall->reset(); hall->setNow (p);
         for (auto& v : y) std::fill (v.begin(), v.end(), 0.0f);
+        std::vector<float> h[2]; for (auto& v : h) v.assign ((size_t) s->swell, 0.0f);
+        for (int t = 0; t < s->swell; ++t) { float o[2]; hall->process (t == 0 && from == 0 ? A : 0.0f, t == 0 && from == 1 ? A : 0.0f, o[0], o[1]); h[0][(size_t) t] = o[0] / A; h[1][(size_t) t] = o[1] / A; }
+        if (blur) for (int c = 0; c < 2; ++c) Blur::run (h[c], c);
         // al reves: la muestra t de la respuesta va a la posicion swell - 1 - t
         for (int t = 0; t < s->swell; ++t)
         {
-            float o[2]; hall->process (t == 0 && from == 0 ? A : 0.0f, t == 0 && from == 1 ? A : 0.0f, o[0], o[1]);
             const float u = (float) t / (float) s->swell, w = u < 1 - kRevFade ? 1.0f : std::pow (std::cos (1.5707963f * (u - (1 - kRevFade)) / kRevFade), 2.0f);
-            for (int c = 0; c < 2; ++c) y[c][(size_t) (s->swell - 1 - t)] = o[c] * w / A;
+            for (int c = 0; c < 2; ++c) y[c][(size_t) (s->swell - 1 - t)] = h[c][(size_t) t] * w;
         }
         // los dos lados de salida en una sola FFT: L en la parte real y R en la imaginaria
         for (int j = 0; j < s->parts; ++j)

@@ -1,10 +1,22 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 22/12/2026 (0.16.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
+> Actualizado: 22/12/2026 (0.17.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
+
+## Versión 0.17.0 (22/12/2026): M/S a la salida, Difuminar y familia Tadeo
+- **M/S a la salida** (petición del usuario). En el ecualizador de Después, un botón **L / R ↔ M / S**: en M/S, los siete mandos de cada lado pasan a ser del Medio
+  (lo que suena igual en L y R) y de los Lados (lo que es distinto). Con L = R (que en M/S se llama M = S) los dos van iguales. El de Antes sigue siendo L/R.
+  **Ancho** (0 a 200 %, de salida 100 %), en la misma página: 0 % deja la reverb en mono; 200 %, el doble de lados. Funciona aunque el ecualizador esté apagado.
+  Solo toca la reverb, no el original. Sin retraso. Medido: a 0 % L y R iguales; a 200 % los lados ×2 y el centro igual; en M/S, bajar graves en Lados no toca el Medio.
+- **Difuminar** en la Inversa (interruptor, apagado de salida; petición del usuario). Antes de darle la vuelta, la respuesta pasa por ocho pasa-todos (distintos en cada lado):
+  cada eco suelto se vuelve muchos pegados y la subida es una nube, sin copias del sonido que se distingan. Mismo color y misma energía.
+  Medido con la curtosis (lo "a golpes" que va el sonido; un ruido da 3) de 100 a 300 ms antes del original: Brilliant Hall pasa de 55 a 3,6.
+- **Familia "Tadeo"**: Media noche, Resonador, Tensión y Un pasillo torcido, los presets del usuario tal cual (solo el volumen igualado con los demás).
+  Los presets de dentro ya pueden traer el volumen de las reflexiones y de la cola (Tensión lleva las reflexiones a −12,4 dB).
+- Botón del ecualizador: "EQ on"/"EQ off", para que quepa al lado del de L/R–M/S.
 
 ## Versión 0.16.0 (22/12/2026): ocho presets Oscuros y franja de abajo ordenada
 - **Familia nueva "Oscuros"** (petición del usuario: "unos cuantos que suenen un poco oscuros"): Penumbra (Hall), Lana (Plate con algo de Movimiento), Bodega (Room),
