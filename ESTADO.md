@@ -1,12 +1,18 @@
 # Estado de The Hole
 
 > Para retomar en una conversación nueva: "lee el ESTADO.md de the_hole".
-> Actualizado: 22/12/2026 (0.17.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
+> Actualizado: 25/12/2026 (0.18.0). Medidas e historia: proyecto de Claude "Javhastudios Plugins", `claude/reverb-dos-salas.md`, `claude/the-hole-relevo.md` y `claude/the-hole-gate.md`.
 
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
-## Preparado para el aspecto definitivo (25/12/2026), sin cambio de versión
+## Versión 0.18.0 (25/12/2026): M/S en su propio botón, solo con Ancho
+- **Corrección del usuario:** el M/S no es un ecualizador; lo quiere solo para abrir o centrar la reverb, como último ajuste antes de la Mezcla.
+- **Botón M/S debajo de Turbo**, con su pestaña: un único mando, **Ancho** (0 % mono, 100 % tal cual, 200 % los lados el doble). El punto del botón avisa si no está al 100 %. El arco del mando sale del 100 %.
+- Ancho va ahora al final de `Reverb.h`, **detrás de todo (efecto y EQ de Después, e Inversa) y delante de Salida y Mezcla**. Va con el preset; los de dentro lo ponen al 100 %. Moverlo ya no obliga a rehacer la Inversa.
+- **Quitado el EQ en M/S** (parámetro `eqms`): el de Después vuelve a ser solo L/R. Un preset o proyecto guardado en la 0.17.0 con el EQ en M/S se abre con esos valores en L/R.
+
+## Preparado para el aspecto definitivo (25/12/2026)
 - El usuario está haciendo él el aspecto en 3D. No tocar la interfaz hasta que lo entregue.
 - **Fuente de las cifras y del nombre del preset: Javha Matriz**, dibujada por el usuario (Miguel Sar) con su editor. Va en `Fuentes/`, dentro del plugin, como `theme::lcd (tamaño)`; aún no se usa en pantalla.
   Todos los derechos reservados; permiso para The Hole en `Fuentes/LICENCIA-JavhaMatriz.txt`. Todos los caracteres miden lo mismo. No tiene å ni ø. Su ∞ se lee mal en pequeño: seguir con "-inf".
@@ -14,6 +20,7 @@
 - Pendiente del usuario: el verde exacto y la fuente de los rótulos.
 
 ## Versión 0.17.0 (22/12/2026): M/S a la salida, Difuminar y familia Tadeo
+(El M/S de esta versión se cambió en la 0.18.0.)
 - **M/S a la salida** (petición del usuario). En el ecualizador de Después, un botón **L / R ↔ M / S**: en M/S, los siete mandos de cada lado pasan a ser del Medio
   (lo que suena igual en L y R) y de los Lados (lo que es distinto). Con L = R (que en M/S se llama M = S) los dos van iguales. El de Antes sigue siendo L/R.
   **Ancho** (0 a 200 %, de salida 100 %), en la misma página: 0 % deja la reverb en mono; 200 %, el doble de lados. Funciona aunque el ecualizador esté apagado.
@@ -247,7 +254,7 @@ Con cinco tomas del usuario desde Standard Large Hall (la toma `Size_0_5_04` era
 
 ## Lo siguiente
 1. Que el usuario siga probando los efectos.
-2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`). Siguiente del orden: SP2016. Apuntado también: proceso M/S al final. No empezar hasta que las pida.
+2. Ideas apuntadas por el usuario en el proyecto de Claude (`claude/the-hole-relevo.md`). Siguiente del orden: SP2016.  No empezar hasta que las pida.
 3. Aspecto definitivo. Ajustar los 50 presets con lo que diga el usuario de oído.
 - **Pro Tools:** solo carga plugins AAX, y la versión normal exige además firma de PACE. Esta versión no lleva AAX.
 

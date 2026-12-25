@@ -150,15 +150,14 @@ int main (int argc, char** argv)
         if (wb) wb->triggerClick(); wait (250); check (p.current().spring.whistle, "Muelle: Silbidos se encienden"); shot (*ed, out.getChildFile ("22-silbidos.png"));
         set ("sdrive", 4);
     }
-    {   // M/S a la salida y Ancho; Difuminar en la Inversa
+    {   // Pestaña M/S con el Ancho; Difuminar en la Inversa
         auto click = [&] (const char* id) { if (auto* b = dynamic_cast<Button*> (find (*ed, id))) b->triggerClick(); wait (250); };
-        p.applyPreset (p.factory[1]); click ("tabpost"); click ("pageeq");
-        auto* mb = dynamic_cast<Button*> (find (*ed, "msbtn")); auto* wk = find (*ed, "width");
-        check (mb && mb->isShowing() && wk && wk->isShowing(), "EQ de despues: botones L/R-M/S y Ancho a la vista");
-        click ("msbtn"); check (p.current().eqMs && mb->getButtonText() == "M / S", "EQ en M/S"); set ("width", 150); wait (150); check (std::abs (p.current().width - 1.5f) < 1e-3f, "Ancho llega al motor");
-        shot (*ed, out.getChildFile ("25-ms.png"));
-        click ("tabpre"); check (! mb->isShowing() && ! wk->isShowing(), "en el EQ de antes no hay M/S");
-        click ("msbtn"); click ("tabpost"); click ("msbtn"); set ("width", 100);
+        p.applyPreset (p.factory[1]); click ("tabpost"); click ("pageeq"); auto* wk = find (*ed, "width"); check (wk && ! wk->isShowing(), "Ancho ya no esta en el EQ");
+        click ("tabms"); check (wk->isShowing() && ! find (*ed, "eqbh")->isShowing() && ! find (*ed, "pageeq")->isShowing() && ! find (*ed, "eqlinkbtn")->isShowing(), "la pestana M/S se abre, solo con Ancho");
+        auto sides = [&] (float w) { set ("width", w); p.prepareToPlay (48000, 512); AudioBuffer<float> b (2, 512); MidiBuffer m; double e = 0; for (int k = 0; k < 150; ++k) { b.clear(); if (k == 0) b.setSample (0, 0, 1); p.processBlock (b, m); for (int i = 0; i < 512; ++i) { const double d = b.getSample (0, i) - b.getSample (1, i); e += d * d; } } return e; };
+        const double s1 = sides (100), s0 = sides (0), s2 = sides (200); check (s1 > 1e-6 && s0 < 1e-9 * s1 && std::abs (s2 / s1 - 4) < 0.05, "Ancho: 0 % mono, 200 % los lados el doble " + String (s2 / s1, 3));
+        set ("width", 140); wait (150); shot (*ed, out.getChildFile ("25-ms.png"));
+        p.applyPreset (p.factory[1]); check (std::abs (p.apvts.getRawParameterValue ("width")->load() - 100) < 0.01f, "Ancho: un preset de dentro lo deja al 100 %");
         click ("tabinv"); auto* bb = dynamic_cast<Button*> (find (*ed, "blurbtn")); check (bb && bb->isShowing(), "Inversa: boton Difuminar"); click ("blurbtn");
         check (p.apvts.getRawParameterValue ("invblur")->load() > 0.5f, "Difuminar se enciende"); click ("blurbtn"); click ("tabpost");
         size_t t = 0; while (t < p.own.size() && p.own[t].family != "Tadeo") ++t; check (t + 4 == p.own.size(), "familia Tadeo con 4");

@@ -54,6 +54,9 @@ public:
             if (qf >= 0) { a = up.read (out.b[0], out.mask, qf); b = up.read (out.b[1], out.mask, qf); }
             if (rev.active()) { const double qi = qf + rev.latency(); a *= fwd; if (qi >= 0) { a += up.read (inv.b[0], inv.mask, qi); b = fwd * b + up.read (inv.b[1], inv.mask, qi); } else b *= fwd; }
             else if (qf < 0) { outL[i] = outR[i] = 0; continue; }
+            // Ancho: lo ultimo de la reverb, con la Inversa incluida. Los lados (lo que es distinto entre L y R), mas o menos fuertes
+            widthNow += 0.001f * (widthTo - widthNow); if (std::abs (widthTo - widthNow) < 1e-5f) widthNow = widthTo;
+            if (widthNow != 1.0f) { const float mid = 0.5f * (a + b), side = 0.5f * (a - b) * widthNow; a = mid + side; b = mid - side; }
             outL[i] = sw * a; outR[i] = sw * b;
         }
     }
@@ -65,8 +68,10 @@ public:
     void setDelayNow (double seconds) { setDelay (seconds); delayNow = std::max (minDelay, delayTo); }
     // Inversa: encendida o no, y volumen de la reverb normal mientras lo esta
     void setInverse (bool on, float normalGain) { inverse = on; normalTo = normalGain; }
-    // Al preparar: la Inversa entra ya, sin fundido
-    void startNow() { if (inverse) { if (rev.needsHardSwitch()) rev.adopt(); } else rev.release(); closing = false; sw = 1; lag(); fwd = rev.active() ? normalTo : 1.0f; }
+    // Ancho: 0 mono, 1 tal cual, 2 el doble de lados (propio)
+    void setWidth (float w) { widthTo = std::clamp (w, 0.0f, 2.0f); }
+    // Al preparar: la Inversa y el Ancho entran ya, sin fundido
+    void startNow() { widthNow = widthTo; if (inverse) { if (rev.needsHardSwitch()) rev.adopt(); } else rev.release(); closing = false; sw = 1; lag(); fwd = rev.active() ? normalTo : 1.0f; }
     // Lo que el plugin debe decir al DAW, en muestras del proyecto
     int latencySamples() const { return latencyOut.load(); }
     static int latencyFor (float seconds, double fs) { return (int) std::ceil ((double) (swellSamples (seconds) - 1 + 2 * kRevBlock) / kRate * fs - 1e-9); }
@@ -85,6 +90,7 @@ private:
     int64_t n = 0, m = 0, lagFs = 0;
     std::atomic<int> latencyOut { 0 };
     bool inverse = false, closing = false;
+    float widthNow = 1, widthTo = 1;
     float sw = 1, fwd = 1, normalTo = 1, swStep = 1.0f / 480;      // swStep: 10 ms
 };
 }

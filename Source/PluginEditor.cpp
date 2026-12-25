@@ -280,14 +280,14 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     // Inversa: pestaña propia
     for (auto& k : { std::pair<const char*, const char*> { "invtime", "Subida" }, { "invnorm", "Reverb normal" } }) panel.addChildComponent (invKnobs.add (new Knob (proc, k.first, k.second)));
     invBtn.colour = theme::accSoft; invBtn.setName ("invbtn"); invTab.setName ("tabinv"); panel.addChildComponent (invBtn); panel.addAndMakeVisible (invTab);
-    invBtn.onClick = [this] { flip ("inv"); }; invTab.onClick = [this] { showInv = true; showColor = showTurbo = false; showStrip(); };
+    invBtn.onClick = [this] { flip ("inv"); }; invTab.onClick = [this] { showInv = true; showColor = showTurbo = showMs = false; showStrip(); };
     // Turbo: pestaña propia
     for (auto& k : { std::pair<const char*, const char*> { "turbot", "Tiempo" }, { "turbofb", "Feedback" }, { "turboamt", "Cantidad" } }) panel.addChildComponent (turboKnobs.add (new Knob (proc, k.first, k.second)));
     turboBtn.colour = theme::accSoft; turboBtn.setName ("turbobtn"); turboTab.setName ("tabturbo"); panel.addChildComponent (turboBtn); panel.addAndMakeVisible (turboTab);
-    turboBtn.onClick = [this] { flip ("turbo"); }; turboTab.onClick = [this] { showTurbo = true; showColor = showInv = false; showStrip(); };
-    // M/S a la salida: el ecualizador de despues en Medio y Lados, y el Ancho
-    msBtn.setName ("msbtn"); panel.addChildComponent (msBtn); msBtn.onClick = [this] { flip ("eqms"); };
-    widthKnob = std::make_unique<Knob> (proc, "width", "Ancho"); panel.addChildComponent (*widthKnob);
+    turboBtn.onClick = [this] { flip ("turbo"); }; turboTab.onClick = [this] { showTurbo = true; showColor = showInv = showMs = false; showStrip(); };
+    // M/S: pestaña propia, con el Ancho; lo ultimo de la reverb antes de Salida y Mezcla
+    msTab.setName ("tabms"); panel.addAndMakeVisible (msTab); msTab.onClick = [this] { showMs = true; showColor = showInv = showTurbo = false; showStrip(); };
+    widthKnob = std::make_unique<Knob> (proc, "width", "Ancho"); widthKnob->slider.getProperties().set ("zero", 100.0); panel.addChildComponent (*widthKnob);
     blurBtn.colour = theme::accSoft; blurBtn.setName ("blurbtn"); panel.addChildComponent (blurBtn); blurBtn.onClick = [this] { flip ("invblur"); };
     whisBtn.colour = theme::accSoft; whisBtn.setName ("swhisbtn"); panel.addChildComponent (whisBtn); whisBtn.onClick = [this] { flip ("swhis"); };
     panel.addAndMakeVisible (out.add (new Knob (proc, "mix", "Mezcla"))); panel.addAndMakeVisible (out.add (new Knob (proc, "gain", "Salida")));
@@ -337,7 +337,7 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     auto alg = [this] (int n) { auto* q = proc.apvts.getParameter ("algo"); q->beginChangeGesture(); q->setValueNotifyingHost (q->convertTo0to1 ((float) n)); q->endChangeGesture(); };
     hallBtn.onClick = [alg] { alg (0); }; roomBtn.onClick = [alg] { alg (1); }; plateBtn.onClick = [alg] { alg (2); }; gateBtn.onClick = [alg] { alg (3); }; earlyBtn.onClick = [alg] { alg (4); }; dualBtn.onClick = [alg] { alg (5); }; springBtn.onClick = [alg] { alg (6); };
     preTab.setName ("tabpre"); postTab.setName ("tabpost"); eqPage.setName ("pageeq"); fxPage.setName ("pagefx"); eqLink.setName ("eqlinkbtn"); eqSide.setName ("eqsidebtn");
-    preTab.onClick = [this] { showPre = true; showColor = showInv = showTurbo = false; showStrip(); }; postTab.onClick = [this] { showPre = false; showColor = showInv = showTurbo = false; showStrip(); }; colorTab.onClick = [this] { showColor = true; showInv = showTurbo = false; showStrip(); };
+    preTab.onClick = [this] { showPre = true; showColor = showInv = showTurbo = showMs = false; showStrip(); }; postTab.onClick = [this] { showPre = false; showColor = showInv = showTurbo = showMs = false; showStrip(); }; colorTab.onClick = [this] { showColor = true; showInv = showTurbo = showMs = false; showStrip(); };
     eqPage.onClick = [this] { showFx = false; showStrip(); }; fxPage.onClick = [this] { showFx = true; showStrip(); };
     // Al separar los lados, el derecho empieza donde estaba el izquierdo
     eqLink.onClick = [this]
@@ -380,14 +380,14 @@ HoleEditor::HoleEditor (HoleProcessor& p) : AudioProcessorEditor (p), proc (p), 
     type1.setBounds (112, 254, 150, 26); type2.setBounds (728, 254, 150, 26);
     for (int s = 0; s < 6; ++s) pans[s < 4 ? s : s == 4 ? 4 : 7]->setBounds (1080, 586 + (s < 4 ? s + 1 : s == 4 ? 0 : 5) * 21, 50, 19);      // Entrada, la primera; Retraso, la ultima
     locks[0].setBounds (898, 590, 14, 14); locks[2].setBounds (969, 590, 14, 14); locks[1].setBounds (1133, 588, 14, 14);
-    // Franja de abajo: a la izquierda, dos columnas de botones iguales; a la derecha, Color, Inversa y Turbo; en medio, lo de cada pestaña (de 190 a 790)
+    // Franja de abajo: a la izquierda, dos columnas de botones iguales; a la derecha, Color, Inversa, Turbo y M/S; en medio, lo de cada pestaña (de 190 a 790)
     { const int a = 16, b = 100, w = 80, h = 26;
       preTab.setBounds (a, 588, w, h); postTab.setBounds (b, 588, w, h); eqPage.setBounds (a, 618, w, h); fxPage.setBounds (b, 618, w, h);
-      eqBtn.setBounds (a, 648, w, h); msBtn.setBounds (b, 648, w, h); for (auto& c : fxType) c.setBounds (a, 648, b + w - a, h);
+      eqBtn.setBounds (a, 648, w, h); for (auto& c : fxType) c.setBounds (a, 648, b + w - a, h);
       eqLink.setBounds (a, 678, w, h); eqSide.setBounds (b, 678, w, h);
-      colorTab.setBounds (798, 588, 86, h); invTab.setBounds (798, 618, 86, h); turboTab.setBounds (798, 648, 86, h); }
+      colorTab.setBounds (798, 588, 86, h); invTab.setBounds (798, 618, 86, h); turboTab.setBounds (798, 648, 86, h); msTab.setBounds (798, 678, 86, h); }
     for (auto& e : eq) for (int i = 0; i < e.size(); ++i) e[i]->setBounds (192 + i * 74, 590, 74, 116);
-    widthKnob->setBounds (716, 590, 74, 116);
+    widthKnob->setBounds (194, 590, 84, 116);
     fxPre.setBounds (190, 592, 600, 110); fxPost.setBounds (190, 592, 600, 110);
     for (int i = 0; i < extra.size(); ++i) extra[i]->setBounds (190 + i * 68 + (i > 1 ? 10 : 0) + (i > 4 ? 10 : 0), 590, 68, 116);
     infBtn.setBounds (698, 598, 90, 26); frzBtn.setBounds (698, 630, 90, 26);
@@ -452,11 +452,12 @@ void HoleEditor::showStrip()
     for (auto* k : extra) k->setVisible (col); infBtn.setVisible (col); frzBtn.setVisible (col);
     for (auto* k : invKnobs) k->setVisible (inv); invBtn.setVisible (inv);
     for (auto* k : turboKnobs) k->setVisible (showTurbo); turboBtn.setVisible (showTurbo);
-    for (auto* b : { (Component*) &eqPage, (Component*) &fxPage }) b->setVisible (! showColor && ! showInv && ! showTurbo);
-    if (showColor || showInv || showTurbo)
+    for (auto* b : { (Component*) &eqPage, (Component*) &fxPage }) b->setVisible (! showColor && ! showInv && ! showTurbo && ! showMs);
+    widthKnob->setVisible (showMs);
+    if (showColor || showInv || showTurbo || showMs)
     {
         for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setVisible (false);
-        for (auto* c : { (Component*) &fxPre, (Component*) &fxPost, (Component*) &fxType[0], (Component*) &fxType[1], (Component*) &eqBtn, (Component*) &eqLink, (Component*) &eqSide, (Component*) &msBtn, (Component*) widthKnob.get() }) c->setVisible (false);
+        for (auto* c : { (Component*) &fxPre, (Component*) &fxPost, (Component*) &fxType[0], (Component*) &fxType[1], (Component*) &eqBtn, (Component*) &eqLink, (Component*) &eqSide }) c->setVisible (false);
         blurBtn.setVisible (inv);
         panel.repaint(); return;
     }
@@ -465,10 +466,7 @@ void HoleEditor::showStrip()
     fxPre.setVisible (showFx && showPre); fxPost.setVisible (showFx && ! showPre); fxType[0].setVisible (showFx && showPre); fxType[1].setVisible (showFx && ! showPre);
     blurBtn.setVisible (false);
     eqBtn.setVisible (! showFx); eqLink.setVisible (! showFx); eqSide.setVisible (! showFx && ! tied);
-    const bool ms = ! showPre && proc.apvts.getRawParameterValue ("eqms")->load() > 0.5f;
-    msBtn.setVisible (! showFx && ! showPre); widthKnob->setVisible (! showFx && ! showPre); msBtn.setButtonText (ms ? "M / S" : "L / R"); msBtn.setOn (ms);
-    eqLink.setButtonText (ms ? "M = S" : "L = R");
-    eqLink.setOn (tied); eqSide.setButtonText (ms ? (eqRight ? "Lados" : "Medio") : eqRight ? "Lado R" : "Lado L"); eqSide.colour = eqRight ? cR : cL; eqSide.setOn (true);
+    eqLink.setOn (tied); eqSide.setButtonText (eqRight ? "Lado R" : "Lado L"); eqSide.colour = eqRight ? cR : cL; eqSide.setOn (true);
 }
 
 juce::String HoleEditor::turboText() const
@@ -585,7 +583,7 @@ void HoleEditor::timerCallback()
     muteE.setOn (raw ("mutee")); muteT.setOn (raw ("mutet"));
     for (int k = 0; k < 3; ++k) if (locks[k].on != proc.locked (k)) { locks[k].on = proc.locked (k); locks[k].repaint(); }
     for (int v = 0; v < 3; ++v) { const bool r = proc.apvts.getRawParameterValue (HoleProcessor::gateId (v, 'd'))->load() > 0.5f; gateDir[v]->setOn (r); gateDir[v]->setButtonText (r ? u8 ("Al revés") : String ("Normal")); }
-    { const bool other = showColor || showInv || showTurbo; preTab.setOn (showPre && ! other); postTab.setOn (! showPre && ! other); colorTab.setOn (showColor && ! showInv && ! showTurbo); invTab.setOn (showInv && ! showTurbo); turboTab.setOn (showTurbo); }
+    { const bool other = showColor || showInv || showTurbo || showMs; msTab.setOn (showMs); msTab.dot = true; msTab.dotOn = std::abs (proc.apvts.getRawParameterValue ("width")->load() - 100) > 0.04f; preTab.setOn (showPre && ! other); postTab.setOn (! showPre && ! other); colorTab.setOn (showColor && ! showInv && ! showTurbo); invTab.setOn (showInv && ! showTurbo); turboTab.setOn (showTurbo); }
     { const bool on = raw ("turbo"); turboBtn.setOn (on); turboBtn.setButtonText (on ? "Turbo encendido" : "Turbo apagado"); turboTab.dot = true; turboTab.dotOn = on; for (auto* k : turboKnobs) k->setAlpha (on ? 1.0f : 0.4f);
       const String d = turboText(); if (d != shownTurbo) { shownTurbo = d; panel.repaint(); } }
     { const bool on = raw ("inv"); invBtn.setOn (on); invBtn.setButtonText (on ? "Inversa encendida" : "Inversa apagada"); invTab.dot = true; invTab.dotOn = on; for (auto* k : invKnobs) k->setAlpha (on ? 1.0f : 0.4f);
@@ -598,9 +596,8 @@ void HoleEditor::timerCallback()
     for (auto* b : { &preTab, &postTab, &eqPage, &fxPage }) b->dot = true;       // el punto avisa de lo que esta encendido
     preTab.dotOn = pOn || fx0; postTab.dotOn = eOn || fx1; eqPage.dotOn = showPre ? pOn : eOn; fxPage.dotOn = showPre ? fx0 : fx1;
     eqPage.setOn (! showFx); fxPage.setOn (showFx); eqBtn.setButtonText ((showPre ? pOn : eOn) ? "EQ on" : "EQ off");
-    { const bool ms = raw ("eqms"); if (! showPre && ms != shownMs) { shownMs = ms; showStrip(); } }
     blurBtn.setOn (raw ("invblur"));
-    const bool tied = raw (showPre ? "prelink" : "eqlink"); if (! showColor && ! showInv && ! showTurbo && tied != eqLink.isOn()) showStrip();
+    const bool tied = raw (showPre ? "prelink" : "eqlink"); if (! showColor && ! showInv && ! showTurbo && ! showMs && tied != eqLink.isOn()) showStrip();
     for (int q = 0; q < 4; ++q) for (auto* k : eq[q]) k->setAlpha ((q < 2 ? eOn : pOn) ? 1.0f : 0.4f);
     fxPre.refresh(); fxPost.refresh();
     for (int t = 0; t < hole::numTaps; ++t) for (int s = 0; s < 2; ++s) nums[2 + t * 4 + s * 2]->setAlpha (nums[3 + t * 4 + s * 2]->getValue() != 0 ? 1.0f : 0.45f);   // sin nivel, el tiempo no cuenta
@@ -655,7 +652,13 @@ void HoleEditor::paintPanel (Graphics& g)
         g.setColour (theme::mute); g.setFont (theme::font (11.5f));
         g.drawText (lat > 0 ? u8 ("Retraso: ") + String (roundToInt (ms)) + " ms" : String (u8 ("Sin retraso")), 194, 666, 150, 20, Justification::centredLeft);
     }
-    if (! showColor && ! showInv && ! showTurbo && ! showFx && ! showPre) { g.setColour (theme::line); g.fillRect (712, 598, 1, 100); }
+    if (showMs)
+    {
+        g.setColour (theme::ink); g.setFont (theme::font (12.5f));
+        g.drawFittedText (u8 ("Abre o centra toda la reverb. Es su último ajuste, antes de Salida y Mezcla.\nEl sonido original no se toca.\n"
+                              "0 %: al centro, en mono. 100 %: tal cual. 200 %: los lados, el doble."),
+                          300, 594, 480, 112, Justification::topLeft, 6);
+    }
     if (showColor && ! showInv && ! showTurbo)
     {
         g.setColour (theme::mute); g.setFont (theme::font (12.0f));

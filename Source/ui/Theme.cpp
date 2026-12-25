@@ -277,7 +277,8 @@ void HoleLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, 
     const auto r = Rectangle<int> (x, y, w, h).toFloat().reduced (6);
     const float rad = jmin (r.getWidth(), r.getHeight()) * 0.5f, a = start + pos * (end - start);
     const auto c = r.getCentre();
-    const float zero = s.getMinimum() < 0 ? start + (float) s.valueToProportionOfLength (0.0) * (end - start) : start;
+    const double from = s.getProperties().getWithDefault ("zero", 0.0);      // valor de reposo: el arco sale de ahi (Ancho, del 100 %)
+    const float zero = s.getMinimum() < from ? start + (float) s.valueToProportionOfLength (from) * (end - start) : start;
     Path back, arc;
     back.addCentredArc (c.x, c.y, rad, rad, 0, start, end, true); arc.addCentredArc (c.x, c.y, rad, rad, 0, jmin (zero, a), jmax (zero, a), true);
     g.setColour (theme::line); g.strokePath (back, PathStrokeType (4, PathStrokeType::curved, PathStrokeType::rounded));

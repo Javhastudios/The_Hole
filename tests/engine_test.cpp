@@ -308,16 +308,18 @@ int main()
         // En Gate no hay cola que congelar: Freeze no hace nada
         { HallParams g = h; g.algorithm = algGate; V a, b; run (g, 2, a, b); g.freeze = true; V c, e; run (g, 2, c, e); check (a == c, "Freeze no afecta al Gate"); }
     }
-    {   // M/S a la salida y Ancho
-        auto go = [] (HallParams q, V& l, V& r) { Reverb rv; rv.prepare (48000); rv.hall.setNow (q); const int n = 48000 * 2; V a ((size_t) n); a[0] = 1; l.assign ((size_t) n, 0); r = l;
+    {   // Ancho: lo ultimo de la reverb
+        auto go = [] (HallParams q, float w, V& l, V& r) { Reverb rv; rv.prepare (48000); rv.hall.setNow (q); rv.setWidth (w); rv.startNow(); const int n = 48000 * 2; V a ((size_t) n); a[0] = 1; l.assign ((size_t) n, 0); r = l;
             for (int i = 0; i < n; i += 512) rv.process (&a[(size_t) i], &a[(size_t) i], &l[(size_t) i], &r[(size_t) i], std::min (512, n - i)); };
         auto side = [] (const V& l, const V& r) { double e = 0; for (size_t i = 0; i < l.size(); ++i) e += 0.25 * (l[i] - r[i]) * (l[i] - r[i]); return e; };
         auto mid = [] (const V& l, const V& r) { double e = 0; for (size_t i = 0; i < l.size(); ++i) e += 0.25 * (l[i] + r[i]) * (l[i] + r[i]); return e; };
-        auto p = factoryHalls()[1].p; p.eq[0].on = p.eq[1].on = false; V l0, r0; go (p, l0, r0);
-        auto q = p; q.width = 0; V l1, r1; go (q, l1, r1); check (side (l1, r1) < 1e-9 * side (l0, r0), "Ancho 0: mono", side (l1, r1));
-        q.width = 2; go (q, l1, r1); check (std::abs (side (l1, r1) / side (l0, r0) - 4) < 0.05 && std::abs (mid (l1, r1) / mid (l0, r0) - 1) < 1e-4, "Ancho 200 %: los lados el doble, el centro igual", side (l1, r1) / side (l0, r0));
-        q = p; q.eqMs = true; q.eq[0] = q.eq[1] = { true, 500, 0, 1000, 0, 1.414f, 4000, 0 }; q.eq[1].bassDb = -12; V l2, r2; go (q, l2, r2);
-        check (std::abs (mid (l2, r2) / mid (l0, r0) - 1) < 0.01 && side (l2, r2) < 0.9 * side (l0, r0), "EQ en M/S: los graves bajan solo en los lados", side (l2, r2) / side (l0, r0));
+        auto p = factoryHalls()[1].p; p.eq[0].on = p.eq[1].on = false; V l0, r0; go (p, 1, l0, r0);
+        V l1, r1; go (p, 0, l1, r1); check (side (l1, r1) < 1e-9 * side (l0, r0), "Ancho 0: mono", side (l1, r1));
+        go (p, 2, l1, r1); check (std::abs (side (l1, r1) / side (l0, r0) - 4) < 0.05 && std::abs (mid (l1, r1) / mid (l0, r0) - 1) < 1e-4, "Ancho 200 %: los lados el doble, el centro igual", side (l1, r1) / side (l0, r0));
+        // Tambien coge la reverb al reves
+        { double sd[2]; for (int k = 0; k < 2; ++k) { Reverb rv; rv.prepare (48000); rv.hall.setNow (p); rv.setInverse (true, 0); rv.rev.offer (buildReverse (p, 1)); rv.setWidth (k ? 0.0f : 1.0f); rv.startNow();
+            const int n = 48000 * 2; V a ((size_t) n), l ((size_t) n), r ((size_t) n); a[0] = 1; for (int i = 0; i < n; i += 512) rv.process (&a[(size_t) i], &a[(size_t) i], &l[(size_t) i], &r[(size_t) i], std::min (512, n - i)); sd[k] = side (l, r); }
+          check (sd[0] > 1e-4 && sd[1] < 1e-9 * sd[0], "Ancho 0 con la Inversa: mono", sd[0]); }
     }
     {   // Difuminar: la subida de la Inversa, sin ecos sueltos y con la misma energia
         auto p = factoryHalls()[0].p; double e[2], k[2];

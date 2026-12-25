@@ -127,7 +127,6 @@ AudioProcessorValueTreeState::ParameterLayout HoleProcessor::layout()
         const String i = k ? "pre" : "eq", n = k ? "Pre EQ" : "EQ";
         l.add (std::make_unique<AudioParameterBool> (ParameterID (i, 1), n, false));
         l.add (std::make_unique<AudioParameterBool> (ParameterID (i + "link", 1), n + " L = R", true));
-        if (k == 0) l.add (std::make_unique<AudioParameterBool> (ParameterID ("eqms", 1), "EQ en Medio y Lados", false));      // propio: el de despues, en M/S
         for (int s = 0; s < 2; ++s)
         {
             const String r = s ? "r" : "", t = s ? " R" : "";
@@ -197,10 +196,10 @@ HoleProcessor::HoleProcessor()
     for (int v = 0; v < 3; ++v) for (int k = 0; k < 4; ++k) gateV[(size_t) (v * 4 + k)] = g (gateId (v, "tfde"[k]));
     gOutL = g ("gol"); gOutR = g ("gor"); gRel = g ("grel"); muteE = g ("mutee"); muteT = g ("mutet"); volE = g ("vole"); volT = g ("volt");
     for (int s = 0; s < 2; ++s) { const String e = s ? "r" : "l"; const auto k = (size_t) s; panV[k] = g ("pan" + e); dirV[k] = g ("dir" + e); sndV[k] = g ("snd" + e); out1V[k] = g ("out" + e); }
-    erSend = g ("ersend"); sWhisP = g ("swhis"); eqMsP = g ("eqms"); widthP = g ("width"); turboP = g ("turbo"); turboTP = g ("turbot"); turboFbP = g ("turbofb"); turboAmtP = g ("turboamt"); sDriveP = g ("sdrive"); sTimeP = g ("stime"); sToneP = g ("stone"); colorP = g ("color"); moveP = g ("move"); shimP = g ("shim"); shimStP = g ("shimst"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
+    erSend = g ("ersend"); sWhisP = g ("swhis"); turboP = g ("turbo"); turboTP = g ("turbot"); turboFbP = g ("turbofb"); turboAmtP = g ("turboamt"); sDriveP = g ("sdrive"); sTimeP = g ("stime"); sToneP = g ("stone"); colorP = g ("color"); moveP = g ("move"); shimP = g ("shim"); shimStP = g ("shimst"); fbP = g ("fb"); fbLowP = g ("fblow"); fbHighP = g ("fbhigh"); infP = g ("infinite"); frzP = g ("freeze");
     for (int q = 0; q < 2; ++q) { slotType[(size_t) q] = g ("s" + String (q + 1) + "type"); for (int f = 0; f < hole::numSlotFields; ++f) slotV[(size_t) q][(size_t) f] = g (slotId (q, f)); }
     jassert (numAll <= all.size());
-    mix = apvts.getRawParameterValue ("mix"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain"); delayP = apvts.getRawParameterValue ("delay");
+    mix = apvts.getRawParameterValue ("mix"); widthP = apvts.getRawParameterValue ("width"); gain = apvts.getRawParameterValue ("gain"); inGain = apvts.getRawParameterValue ("ingain"); delayP = apvts.getRawParameterValue ("delay");
     invP = apvts.getRawParameterValue ("inv"); invBlurP = apvts.getRawParameterValue ("invblur"); invTimeP = apvts.getRawParameterValue ("invtime"); invNormP = apvts.getRawParameterValue ("invnorm");
     builder.startThread (juce::Thread::Priority::low); startTimerHz (20);
 }
@@ -279,7 +278,6 @@ hole::HallParams HoleProcessor::current() const
     }
     p.earlySend = *erSend * 0.01f; p.delayMs = delayP->load();
     p.color = *colorP * 0.01f; p.move = *moveP * 0.01f; p.shimmer = *shimP * 0.01f; p.shimmerSemis = *shimStP; p.feedback = *fbP * 0.01f; p.fbLowHz = *fbLowP; p.fbHighHz = *fbHighP; p.infinite = *infP > 0.5f; p.freeze = *frzP > 0.5f;
-    p.eqMs = *eqMsP > 0.5f; p.width = *widthP * 0.01f;
     p.turbo = *turboP > 0.5f; p.turboMs = *turboTP; p.turboFb = *turboFbP * 0.01f; p.turboAmt = *turboAmtP * 0.01f;
     p.spring = { sDriveP->load(), sTimeP->load() / 2.7f, sToneP->load() * 0.01f, sWhisP->load() > 0.5f };
     if (p.algorithm >= hole::algEarly) p.presence = 1;       // en el hardware estos tipos no lo llevan
@@ -292,7 +290,7 @@ void HoleProcessor::prepareToPlay (double fs, int block)
 {
     reverb.prepare (fs); reverb.hall.setNow (current()); reverb.setDelayNow (delayP->load() * 0.001);
     // Inversa: lista ya desde el principio (al exportar no hay tiempo de esperar al otro hilo)
-    builder.buildNow(); reverb.setInverse (*invP > 0.5f, Decibels::decibelsToGain (invNormP->load(), -59.95f)); reverb.startNow(); setLatencySamples (reverb.latencySamples()); wantLatency = reverb.latencySamples();
+    builder.buildNow(); reverb.setInverse (*invP > 0.5f, Decibels::decibelsToGain (invNormP->load(), -59.95f)); reverb.setWidth (*widthP * 0.01f); reverb.startNow(); setLatencySamples (reverb.latencySamples()); wantLatency = reverb.latencySamples();
     for (size_t i = 0; i < numAll; ++i) last[i] = all[i]->load();
     tmp.setSize (6, jmax (block, 64));
     wetS.reset (fs, 0.02); dryS.reset (fs, 0.02); inS.reset (fs, 0.02); inS.setCurrentAndTargetValue (Decibels::decibelsToGain (inGain->load()));
@@ -316,6 +314,7 @@ void HoleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer&)
     if (changed) reverb.hall.set (current());
     reverb.setDelay (delayP->load() * 0.001);
     reverb.setInverse (*invP > 0.5f, Decibels::decibelsToGain (invNormP->load(), -59.95f));
+    reverb.setWidth (*widthP * 0.01f);
     const float m = *mix * 0.01f;
     wetS.setTargetValue (m * Decibels::decibelsToGain (gain->load())); dryS.setTargetValue (1 - m); inS.setTargetValue (Decibels::decibelsToGain (inGain->load()));
 
@@ -361,7 +360,7 @@ void HoleProcessor::applyPreset (const Preset& q)
     setParam ("algo", (float) p.algorithm); setParam ("delay", p.delayMs);
     setParam ("color", p.color * 100); setParam ("move", p.move * 100); setParam ("shim", p.shimmer * 100); setParam ("shimst", p.shimmerSemis); setParam ("fb", p.feedback * 100); setParam ("fblow", p.fbLowHz); setParam ("fbhigh", p.fbHighHz); setParam ("infinite", p.infinite ? 1.0f : 0.0f); setParam ("freeze", p.freeze ? 1.0f : 0.0f);
     setParam ("sdrive", p.spring.drive); setParam ("stime", p.spring.time * 2.7f); setParam ("stone", p.spring.tone * 100); setParam ("swhis", p.spring.whistle ? 1.0f : 0.0f);
-    setParam ("eqms", p.eqMs ? 1.0f : 0.0f); setParam ("width", p.width * 100);
+    setParam ("width", 100);
     setParam ("turbo", p.turbo ? 1.0f : 0.0f); setParam ("turbot", p.turboMs); setParam ("turbofb", p.turboFb * 100); setParam ("turboamt", p.turboAmt * 100);
     // la Inversa no es del preset: se queda como este, para poder pasar presets con ella encendida
     // Los presets de dentro del plugin y los del hardware: sin mutes, volumenes a 0 dB y Mezcla, Entrada y Salida de partida, salvo las que tengan el candado cerrado
