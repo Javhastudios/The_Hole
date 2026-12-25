@@ -1,0 +1,6 @@
+Javha Matriz Regular, versión 1.000
+Copyright 2026 Miguel Sar. Todos los derechos reservados.
+
+Esta fuente NO es de licencia libre, aunque el archivo se pueda ver en este repositorio.
+Su autor autoriza a incluirla dentro del plugin The Hole. No se permite usarla en otros
+proyectos, copiarla, modificarla ni distribuirla sin su autorización previa y por escrito.

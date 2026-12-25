@@ -24,6 +24,13 @@ static void shot (Component& c, const File& f) { f.deleteFile(); FileOutputStrea
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI gui; const File out = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "smoke-out"); out.createDirectory();
+    {   // Fuente de las cifras del aspecto definitivo: carga, tiene los caracteres y todos miden lo mismo
+        const auto f = theme::lcd (20.0f); auto w = [&f] (const String& t) { return GlyphArrangement::getStringWidth (f, t); };
+        const float one = w ("0"); bool same = one > 1; for (auto t : { "1", ",", "+", "-", "%", "H", "i", u8"\u00f3", u8"\u00f1" }) same = same && std::abs (w (String::fromUTF8 (t)) - one) < 0.05f;
+        check (f.getTypefacePtr() != nullptr && f.getTypefacePtr()->getName().containsIgnoreCase ("Matriz") && same, "Javha Matriz: carga (" + f.getTypefacePtr()->getName() + ") y mide igual en todo");
+        Image im (Image::ARGB, 520, 60, true); { Graphics g (im); g.fillAll (Colours::black); g.setColour (Colours::lightgreen); g.setFont (f); g.drawText (String::fromUTF8 (u8"2,00 s  +0,6 dB  Tensi\u00f3n"), 10, 10, 500, 40, Justification::centredLeft); }
+        const File o = out.getChildFile ("26-javha-matriz.png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (im, os);
+    }
     HoleProcessor p; p.setPlayConfigDetails (2, 2, 48000, 512); p.prepareToPlay (48000, 512);
     const File sandbox = out.getChildFile ("mis-presets"); sandbox.deleteRecursively(); HoleProcessor::userFolder() = sandbox;       // sin tocar los del usuario
     check (p.own.size() == 68, "68 presets propios"); for (auto& f : p.own) { p.applyPreset (f); p.prepareToPlay (48000, 512); const float g = render (p, 2); if (! (g > 0.02f && g < 4)) check (false, f.name + ": " + String (g, 3)); }

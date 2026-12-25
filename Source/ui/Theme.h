@@ -26,6 +26,7 @@ inline const Colour keyBlack { 0xff1b1b1e };
 // ── tipografías (incluidas en el plugin) ──
 juce::Font font (float size, bool bold = false); // Inter 400 / 500
 juce::Font mono (float size);                     // JetBrains Mono
+juce::Font lcd (float size);                      // Javha Matriz: cifras y nombre del preset en el aspecto definitivo (aún sin usar)
 juce::Font title (float size);                    // Cormorant Garamond 500
 } // namespace theme
 

@@ -10,10 +10,12 @@ Typeface::Ptr interR() { static auto t = load (HoleFonts::InterRegular_ttf, Hole
 Typeface::Ptr interM() { static auto t = load (HoleFonts::InterMedium_ttf, HoleFonts::InterMedium_ttfSize); return t; }
 Typeface::Ptr monoR() { static auto t = load (HoleFonts::JetBrainsMonoRegular_ttf, HoleFonts::JetBrainsMonoRegular_ttfSize); return t; }
 Typeface::Ptr serifM() { static auto t = load (HoleFonts::CormorantGaramondMedium_ttf, HoleFonts::CormorantGaramondMedium_ttfSize); return t; }
+Typeface::Ptr lcdR() { static auto t = load (HoleFonts::JavhaMatrizRegular_ttf, HoleFonts::JavhaMatrizRegular_ttfSize); return t; }
 } // namespace
 
 Font theme::font (float size, bool bold) { return Font (FontOptions (bold ? interM() : interR()).withHeight (size)); }
 Font theme::mono (float size) { return Font (FontOptions (monoR()).withHeight (size)); }
+Font theme::lcd (float size) { return Font (FontOptions (lcdR()).withHeight (size)); }
 Font theme::title (float size) { return Font (FontOptions (serifM()).withHeight (size)); }
 
 // ───────── pastillas ─────────

@@ -41,9 +41,10 @@ juce_add_plugin(TheHole
 
 set(TH_SOURCES Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/ui/Theme.cpp)
 
-# Fuentes de la interfaz (licencia OFL, ver Fuentes/LICENCIAS-OFL.txt)
+# Fuentes de la interfaz (licencia OFL, ver Fuentes/LICENCIAS-OFL.txt; Javha Matriz es propia, ver Fuentes/LICENCIA-JavhaMatriz.txt)
 juce_add_binary_data(HoleFonts HEADER_NAME HoleFonts.h NAMESPACE HoleFonts SOURCES
-    Fuentes/Inter-Regular.ttf Fuentes/Inter-Medium.ttf Fuentes/JetBrainsMono-Regular.ttf Fuentes/CormorantGaramond-Medium.ttf)
+    Fuentes/Inter-Regular.ttf Fuentes/Inter-Medium.ttf Fuentes/JetBrainsMono-Regular.ttf Fuentes/CormorantGaramond-Medium.ttf
+    Fuentes/JavhaMatriz-Regular.ttf)
 set_target_properties(HoleFonts PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 

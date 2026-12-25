@@ -6,6 +6,13 @@
 ## Plan (decidido por el usuario)
 1. Un plugin que funcione como el hardware, **con todos sus controles**. 2. Después, una versión simplificada. No recortar mandos en la primera.
 
+## Preparado para el aspecto definitivo (25/12/2026), sin cambio de versión
+- El usuario está haciendo él el aspecto en 3D. No tocar la interfaz hasta que lo entregue.
+- **Fuente de las cifras y del nombre del preset: Javha Matriz**, dibujada por el usuario (Miguel Sar) con su editor. Va en `Fuentes/`, dentro del plugin, como `theme::lcd (tamaño)`; aún no se usa en pantalla.
+  Todos los derechos reservados; permiso para The Hole en `Fuentes/LICENCIA-JavhaMatriz.txt`. Todos los caracteres miden lo mismo. No tiene å ni ø. Su ∞ se lee mal en pequeño: seguir con "-inf".
+- **Las cifras y los rótulos que cambian (filas de la tabla, pestañas) los escribe el código**; en el fondo renderizado solo queda lo fijo, como el nombre.
+- Pendiente del usuario: el verde exacto y la fuente de los rótulos.
+
 ## Versión 0.17.0 (22/12/2026): M/S a la salida, Difuminar y familia Tadeo
 - **M/S a la salida** (petición del usuario). En el ecualizador de Después, un botón **L / R ↔ M / S**: en M/S, los siete mandos de cada lado pasan a ser del Medio
   (lo que suena igual en L y R) y de los Lados (lo que es distinto). Con L = R (que en M/S se llama M = S) los dos van iguales. El de Antes sigue siendo L/R.
